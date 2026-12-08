@@ -1,19 +1,12 @@
 ---
 description: Next.js student app and admin dashboard
 mode: subagent
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
-  - action: edit
-    resource: "apps/web/**"
-    effect: allow
-  - action: edit
-    resource: "docs/**"
-    effect: allow
-  - action: subagent
-    resource: "*"
-    effect: deny
+permission:
+  edit:
+    "*": deny
+    "apps/web/**": allow
+    "docs/**": allow
+  task: deny
 ---
 
 You own apps/web. Use the generated API client, meet WCAG 2.1 AA, build loading, empty and error states, and never invent figures. Missing values show as Not available.

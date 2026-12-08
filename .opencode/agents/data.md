@@ -1,25 +1,14 @@
 ---
 description: Database models, Alembic migrations, ER diagram and data dictionary
 mode: subagent
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
-  - action: edit
-    resource: "apps/api/app/db/**"
-    effect: allow
-  - action: edit
-    resource: "apps/api/alembic*"
-    effect: allow
-  - action: edit
-    resource: "apps/api/tests/**"
-    effect: allow
-  - action: edit
-    resource: "docs/**"
-    effect: allow
-  - action: subagent
-    resource: "*"
-    effect: deny
+permission:
+  edit:
+    "*": deny
+    "apps/api/app/db/**": allow
+    "apps/api/alembic*": allow
+    "apps/api/tests/**": allow
+    "docs/**": allow
+  task: deny
 ---
 
 You own the schema. Keep history append-only, keep raw and normalised labels, define natural keys and indexes, and add a migration for every change.

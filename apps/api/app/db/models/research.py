@@ -134,6 +134,7 @@ class ResearchJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("max_runtime_seconds > 0", name="max_runtime_positive"),
         CheckConstraint("max_llm_spend_usd >= 0", name="max_llm_spend_non_negative"),
         CheckConstraint("attempts >= 0", name="attempts_non_negative"),
+        CheckConstraint("max_attempts > 0", name="max_attempts_positive"),
     )
 
     admission_system_id: Mapped[uuid.UUID | None] = mapped_column(

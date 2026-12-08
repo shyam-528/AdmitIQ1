@@ -24,3 +24,10 @@ something important is unspecified, work stops and the owner is asked.
 - Open questions are collected and sent to the owner instead of being guessed.
 - When `docs/REQUIREMENTS.md` is written later, it takes precedence and this ADR
   is superseded.
+
+## Update (2026-12-08)
+
+`docs/REQUIREMENTS.md` now contains the owner's short decisions list (auth, guest
+mode, search API, hosting, storage, first coverage). Where it speaks it takes
+precedence over this ADR; for everything it does not cover, `AGENTS.md` and the
+phase file remain authoritative.

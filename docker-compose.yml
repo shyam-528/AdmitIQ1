@@ -33,10 +33,14 @@ services:
   api:
     build:
       context: ./apps/api
+      args:
+        INSTALL_DEV: "true"
     restart: unless-stopped
     env_file: .env
     ports:
       - "8000:8000"
+    volumes:
+      - storage_data:/app/var/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,6 +65,8 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
     env_file: .env
+    volumes:
+      - storage_data:/app/var/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,7 +77,6 @@ services:
     build:
       context: ./apps/web
     restart: unless-stopped
-    env_file: .env
     ports:
       - "3000:3000"
     depends_on:
@@ -79,3 +84,4 @@ services:
 
 volumes:
   postgres_data:
+  storage_data:

@@ -10,9 +10,9 @@
 Show official counselling dates, rounds and deadlines per admission system and state
 authority, and let a student keep the ones they care about.
 
-> Open question: the API lists the tracker as authenticated, but guest mode must work
-> without an account. Whether tracker items are stored locally for guests or require
-> sign-in is undecided.
+> Access: browsing counselling events is public, but tracker items require a
+> signed-in student (Supabase Auth). Guests see the schedule and are asked to sign in
+> before adding an item or a reminder.
 
 ## Layout
 

@@ -34,7 +34,11 @@ class UUIDPrimaryKeyMixin:
 
 
 class TimestampMixin:
-    """Creation and update timestamps maintained by the database."""
+    """Creation and update timestamps.
+
+    ``created_at`` has a database default; ``updated_at`` is refreshed by the
+    application (SQLAlchemy ``onupdate``) on every UPDATE.
+    """
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

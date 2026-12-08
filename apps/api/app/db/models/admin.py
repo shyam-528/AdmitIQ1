@@ -54,6 +54,7 @@ class DataConflict(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "data_conflicts"
     __table_args__ = (
         UniqueConstraint("admission_record_id", "conflicting_record_id"),
+        CheckConstraint("admission_record_id <> conflicting_record_id", name="records_differ"),
         Index("ix_data_conflicts_natural_key_hash", "natural_key_hash"),
         Index("ix_data_conflicts_status", "status"),
     )

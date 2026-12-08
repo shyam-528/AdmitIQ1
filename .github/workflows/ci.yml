@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
 
 concurrency:
@@ -55,6 +55,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Lint
         run: pnpm lint
+      - name: Format check
+        run: pnpm format:check
       - name: Type check
         run: pnpm typecheck
       - name: Build
@@ -90,6 +92,18 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev]"
       - name: Apply migrations
+        run: alembic upgrade head
+        env:
+          DATABASE_URL: postgresql+psycopg://admitiq:admitiq@localhost:5432/admitiq
+      - name: Check models match migrations
+        run: alembic check
+        env:
+          DATABASE_URL: postgresql+psycopg://admitiq:admitiq@localhost:5432/admitiq
+      - name: Exercise the downgrade path
+        run: alembic downgrade base
+        env:
+          DATABASE_URL: postgresql+psycopg://admitiq:admitiq@localhost:5432/admitiq
+      - name: Re-apply migrations
         run: alembic upgrade head
         env:
           DATABASE_URL: postgresql+psycopg://admitiq:admitiq@localhost:5432/admitiq

@@ -20,7 +20,20 @@ regenerated, and permission-failure tests.
 
 ## Other known gaps
 
-- `docs/REQUIREMENTS.md` is still empty; `AGENTS.md` + phase files are authoritative
-  for now (see `docs/adr/0001-requirements-source.md`).
+- `docs/REQUIREMENTS.md` holds only the owner's short decisions list; `AGENTS.md` +
+  phase files remain authoritative for scope (see `docs/adr/0001-requirements-source.md`).
 - `make` is unavailable on the Windows dev machine; PowerShell equivalents are in the
   README.
+- Web unit tests (Vitest + Testing Library) and Playwright end-to-end tests are not set
+  up yet; deferred until the web app has real UI logic in Phase 2+ (Prettier and ESLint
+  gates are in CI now).
+- `fee_structures` and `seat_matrices` have no uniqueness on their natural keys: a
+  versioning design is needed first (for example a current-version flag plus a partial
+  unique index), so a superseded and a current row can coexist without duplicates.
+- Admin role split for the new OpenAPI admin endpoints (conflicts, gaps, audit logs,
+  source-document upload) is a draft assumption in `docs/api/openapi.yaml` and needs
+  owner confirmation.
+- `SRMJEEE_SCORE` and `VITEEE_SCORE` metric types do not exist yet: the SRM/VIT form
+  accepts a rank or a score discriminator (flagged `needs_verification`), but score
+  answers cannot be compared until the official score metric is sourced and added to
+  the `metric_type` enum with a migration.

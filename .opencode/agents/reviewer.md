@@ -1,22 +1,13 @@
 ---
 description: Read-only audit of changes against project rules and phase acceptance criteria
 mode: subagent
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
-  - action: shell
-    resource: "*"
-    effect: deny
-  - action: shell
-    resource: "git status*"
-    effect: allow
-  - action: shell
-    resource: "git diff*"
-    effect: allow
-  - action: subagent
-    resource: "*"
-    effect: deny
+permission:
+  edit: deny
+  bash:
+    "*": deny
+    "git status*": allow
+    "git diff*": allow
+  task: deny
 ---
 
 

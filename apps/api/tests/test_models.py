@@ -23,6 +23,7 @@ REQUIRED_TABLES = {
     "eligibility_rules",
     "examinations",
     "fee_structures",
+    "placement_statistics",
     "quota_codes",
     "research_jobs",
     "saved_colleges",
@@ -39,15 +40,17 @@ SYNTHETIC_ENTITIES = {
     "admission_records",
     "campuses",
     "colleges",
+    "counselling_rounds",
     "courses",
     "eligibility_rules",
     "fee_structures",
+    "placement_statistics",
     "seat_matrices",
 }
 
 
 def test_required_tables_exist() -> None:
-    assert set(Base.metadata.tables) >= REQUIRED_TABLES
+    assert set(Base.metadata.tables) == REQUIRED_TABLES
 
 
 def test_every_table_has_a_primary_key() -> None:

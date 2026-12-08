@@ -3,8 +3,13 @@
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+MIN_SECRET_KEY_LENGTH = 32
+WEAK_SECRET_KEYS = frozenset({"", "change-me"})
 
 
 class Environment(StrEnum):
@@ -74,6 +79,19 @@ class Settings(BaseSettings):
     llm_provider: str | None = None
     llm_model: str | None = None
     llm_api_key: str | None = None
+
+    @model_validator(mode="after")
+    def _reject_weak_production_secret(self) -> Self:
+        """Refuse to start in production with a placeholder or short secret."""
+        if self.env is Environment.PRODUCTION:
+            secret_key = self.secret_key.strip()
+            if secret_key in WEAK_SECRET_KEYS or len(secret_key) < MIN_SECRET_KEY_LENGTH:
+                raise ValueError(
+                    "SECRET_KEY must be a random value of at least "
+                    f"{MIN_SECRET_KEY_LENGTH} characters when ENV=production; "
+                    "the default 'change-me' is not allowed."
+                )
+        return self
 
 
 @lru_cache

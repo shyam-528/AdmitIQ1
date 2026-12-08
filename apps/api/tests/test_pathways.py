@@ -42,6 +42,7 @@ EXPECTED_FIELDS: dict[str, set[str]] = {
     },
     "srm": {
         "exam",
+        "rank_or_score_type",
         "rank_or_score",
         "exam_year",
         "preferred_campus",
@@ -51,6 +52,7 @@ EXPECTED_FIELDS: dict[str, set[str]] = {
     },
     "vit": {
         "exam",
+        "rank_or_score_type",
         "rank_or_score",
         "exam_year",
         "preferred_campus",

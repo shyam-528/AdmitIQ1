@@ -12,8 +12,20 @@
       "help_text": "The entrance examination for this pathway."
     },
     {
-      "id": "rank_or_score",
+      "id": "rank_or_score_type",
       "label": "Rank or score",
+      "input_type": "select",
+      "required": true,
+      "options": [
+        { "value": "rank", "label": "Rank" },
+        { "value": "score", "label": "Score" }
+      ],
+      "help_text": "Which VITEEE value you are entering. Ranks and scores are different metric types and are never compared with each other; score comparison is enabled once the official score metric is loaded.",
+      "needs_verification": true
+    },
+    {
+      "id": "rank_or_score",
+      "label": "Rank or score value",
       "input_type": "number",
       "required": true,
       "min": 0,

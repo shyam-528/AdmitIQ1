@@ -108,6 +108,6 @@ read that versioned rule data; they are never stored in a form definition.
 |---|---|---|
 | TNEA | 12 | exam year, category, nativity eligibility |
 | JEE | 10 | category, exam year, college type |
-| SRM | 7 | exam year, scholarship preference |
-| VIT | 7 | exam year, scholarship preference |
+| SRM | 8 | exam year, rank or score type, scholarship preference |
+| VIT | 8 | exam year, rank or score type, scholarship preference |
 | NEET | 9 | category, exam year, domicile state, counselling preference |

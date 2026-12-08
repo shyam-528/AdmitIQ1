@@ -90,7 +90,11 @@ class College(UUIDPrimaryKeyMixin, SourceTrackedMixin, TimestampMixin, Base):
 
 
 class Campus(UUIDPrimaryKeyMixin, SourceTrackedMixin, TimestampMixin, Base):
-    """A campus of a college, with its own location and facilities."""
+    """A campus of a college, with its own location and facilities.
+
+    ``facilities`` is NULL when not verified and an empty list when verified to
+    have none.
+    """
 
     __tablename__ = "campuses"
     __table_args__ = (UniqueConstraint("college_id", "code"),)
@@ -108,9 +112,7 @@ class Campus(UUIDPrimaryKeyMixin, SourceTrackedMixin, TimestampMixin, Base):
     latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6), nullable=True)
     hostel_available: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
-    facilities: Mapped[list[str]] = mapped_column(
-        JSONB, default=list, server_default=text("'[]'::jsonb"), nullable=False
-    )
+    facilities: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     is_synthetic: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )

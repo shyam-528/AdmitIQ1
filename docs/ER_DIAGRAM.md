@@ -1,6 +1,6 @@
 # AdmitIQ Entity-Relationship Diagram
 
-The diagram is generated from the SQLAlchemy models in
+The diagram is hand-maintained from the SQLAlchemy models in
 `apps/api/app/db/models/`. It shows every Phase 1 table and its foreign keys.
 `PK` marks a primary key, `FK` a foreign key and `UK` a unique key.
 
@@ -54,6 +54,8 @@ erDiagram
     STUDENTS ||--o{ SAVED_COLLEGES : "saves"
     STUDENTS ||--o{ SAVED_PREDICTIONS : "saves"
     STUDENTS ||--o{ TRACKER_ITEMS : "tracks"
+    ADMISSION_SYSTEMS ||--o{ SAVED_PREDICTIONS : "scored by"
+    ADMISSION_SYSTEMS |o--o{ TRACKER_ITEMS : "tracked for"
 
     %% ------------------------------------------------------------------
     %% Institutions, programmes and normalisation lookups
@@ -156,6 +158,9 @@ erDiagram
     COLLEGES ||--o{ PLACEMENT_STATISTICS : "publishes"
     COURSES |o--o{ PLACEMENT_STATISTICS : "reports"
     SOURCE_DOCUMENTS ||--o{ PLACEMENT_STATISTICS : "supports"
+    COLLEGES ||--o{ SAVED_COLLEGES : "bookmarked as"
+    CAMPUSES |o--o{ SAVED_COLLEGES : "bookmarked at"
+    COURSES |o--o{ SAVED_COLLEGES : "bookmarked for"
 
     %% ------------------------------------------------------------------
     %% Versioned admission data
@@ -204,6 +209,7 @@ erDiagram
         uuid source_document_id FK
         enum verification_status
         uuid supersedes_id FK
+        uuid verified_by_id FK
     }
     FEE_STRUCTURES {
         uuid id PK
@@ -217,6 +223,7 @@ erDiagram
         uuid source_document_id FK
         enum verification_status
         uuid supersedes_id FK
+        uuid verified_by_id FK
     }
     ELIGIBILITY_RULES {
         uuid id PK
@@ -229,6 +236,7 @@ erDiagram
         uuid source_document_id FK
         enum verification_status
         uuid supersedes_id FK
+        uuid verified_by_id FK
     }
     COUNSELLING_ROUNDS {
         uuid id PK
@@ -240,6 +248,8 @@ erDiagram
         timestamp starts_at
         timestamp ends_at
         uuid source_document_id FK
+        uuid supersedes_id FK
+        uuid verified_by_id FK
     }
 
     ADMISSION_SYSTEMS ||--o{ ADMISSION_RECORDS : "groups"
@@ -258,20 +268,28 @@ erDiagram
     CAMPUSES |o--o{ SEAT_MATRICES : "has seats"
     COURSES ||--o{ SEAT_MATRICES : "has seats"
     SOURCE_DOCUMENTS ||--o{ SEAT_MATRICES : "supports"
+    USERS |o--o{ SEAT_MATRICES : "verifies"
+    SEAT_MATRICES |o--o{ SEAT_MATRICES : "supersedes"
 
     ADMISSION_SYSTEMS |o--o{ FEE_STRUCTURES : "prices"
     COLLEGES ||--o{ FEE_STRUCTURES : "charges"
     CAMPUSES |o--o{ FEE_STRUCTURES : "charges"
     COURSES |o--o{ FEE_STRUCTURES : "charges"
     SOURCE_DOCUMENTS ||--o{ FEE_STRUCTURES : "supports"
+    USERS |o--o{ FEE_STRUCTURES : "verifies"
+    FEE_STRUCTURES |o--o{ FEE_STRUCTURES : "supersedes"
 
     ADMISSION_SYSTEMS ||--o{ ELIGIBILITY_RULES : "defines"
     COLLEGES |o--o{ ELIGIBILITY_RULES : "applies"
     COURSES |o--o{ ELIGIBILITY_RULES : "applies"
     SOURCE_DOCUMENTS ||--o{ ELIGIBILITY_RULES : "supports"
+    USERS |o--o{ ELIGIBILITY_RULES : "verifies"
+    ELIGIBILITY_RULES |o--o{ ELIGIBILITY_RULES : "supersedes"
 
     ADMISSION_SYSTEMS ||--o{ COUNSELLING_ROUNDS : "schedules"
     SOURCE_DOCUMENTS ||--o{ COUNSELLING_ROUNDS : "supports"
+    USERS |o--o{ COUNSELLING_ROUNDS : "verifies"
+    COUNSELLING_ROUNDS |o--o{ COUNSELLING_ROUNDS : "supersedes"
     COUNSELLING_ROUNDS |o--o{ TRACKER_ITEMS : "tracked in"
 
     %% ------------------------------------------------------------------

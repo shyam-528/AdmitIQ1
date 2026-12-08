@@ -1,37 +1,18 @@
 ---
 description: FastAPI routers, schemas, auth, importer, OpenAPI contract and repo infrastructure
 mode: subagent
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
-  - action: edit
-    resource: "apps/api/**"
-    effect: allow
-  - action: edit
-    resource: "docs/**"
-    effect: allow
-  - action: edit
-    resource: "docker-compose.yml"
-    effect: allow
-  - action: edit
-    resource: "Makefile"
-    effect: allow
-  - action: edit
-    resource: ".env.example"
-    effect: allow
-  - action: edit
-    resource: ".github/**"
-    effect: allow
-  - action: edit
-    resource: "README.md"
-    effect: allow
-  - action: edit
-    resource: ".gitignore"
-    effect: allow
-  - action: subagent
-    resource: "*"
-    effect: deny
+permission:
+  edit:
+    "*": deny
+    "apps/api/**": allow
+    "docs/**": allow
+    "docker-compose.yml": allow
+    "Makefile": allow
+    ".env.example": allow
+    ".github/**": allow
+    "README.md": allow
+    ".gitignore": allow
+  task: deny
 ---
 
 You own the API and infrastructure. Public endpoints return only auto_verified and approved records. Student requests never call search or crawlers. Schema changes belong to the data agent.

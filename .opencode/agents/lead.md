@@ -1,31 +1,16 @@
 ---
 description: Plans a phase, delegates to specialists, runs checks and stops for approval
 mode: primary
-permissions:
-  - action: subagent
-    resource: "*"
-    effect: deny
-  - action: subagent
-    resource: "data"
-    effect: allow
-  - action: subagent
-    resource: "backend"
-    effect: allow
-  - action: subagent
-    resource: "engine"
-    effect: allow
-  - action: subagent
-    resource: "research"
-    effect: allow
-  - action: subagent
-    resource: "frontend"
-    effect: allow
-  - action: subagent
-    resource: "reviewer"
-    effect: allow
-  - action: subagent
-    resource: "explore"
-    effect: allow
+permission:
+  task:
+    "*": deny
+    "data": allow
+    "backend": allow
+    "engine": allow
+    "research": allow
+    "frontend": allow
+    "reviewer": allow
+    "explore": allow
 ---
 
 

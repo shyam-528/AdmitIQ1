@@ -163,6 +163,8 @@ class AdmissionRecord(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMi
     is_synthetic: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+    # Required: every sourced row carries its raw source row, with no empty default.
+    raw_row: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
     admission_system: Mapped[AdmissionSystem] = relationship()
     examination: Mapped[Examination] = relationship()
@@ -321,11 +323,15 @@ class EligibilityRule(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMi
 
 
 class CounsellingRound(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMixin, Base):
-    """A counselling round with its dates, versioned when official dates change."""
+    """A counselling round with its dates, versioned when official dates change.
+
+    Versions coexist: a corrected round is inserted while the superseded row
+    is kept, so the natural key is looked up through
+    ``ix_counselling_rounds_system_year`` rather than a unique constraint.
+    """
 
     __tablename__ = "counselling_rounds"
     __table_args__ = (
-        UniqueConstraint("admission_system_id", "examination_year", "round_code"),
         Index(
             "ix_counselling_rounds_system_year",
             "admission_system_id",

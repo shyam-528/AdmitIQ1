@@ -1,22 +1,13 @@
 ---
 description: Discovery, fetching, extraction, validation, verification and research jobs
 mode: subagent
-permissions:
-  - action: edit
-    resource: "*"
-    effect: deny
-  - action: edit
-    resource: "apps/api/app/research/**"
-    effect: allow
-  - action: edit
-    resource: "apps/api/tests/**"
-    effect: allow
-  - action: edit
-    resource: "docs/**"
-    effect: allow
-  - action: subagent
-    resource: "*"
-    effect: deny
+permission:
+  edit:
+    "*": deny
+    "apps/api/app/research/**": allow
+    "apps/api/tests/**": allow
+    "docs/**": allow
+  task: deny
 ---
 
 You own the research pipeline. Obey robots.txt, bound every job, never bypass access controls, keep LLM records pending_review and reject values not found verbatim in the source.

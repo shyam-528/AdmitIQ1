@@ -25,10 +25,11 @@ from app.db.models.lookups import College
 
 
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """An account identified by an external subject id from any auth provider.
+    """An account identified by an external subject id from the auth provider.
 
-    The auth provider is still undecided, so nothing here is Supabase-specific:
-    an adapter maps a verified provider subject to ``external_subject_id``.
+    Supabase Auth (email + password) is the chosen provider, but nothing here is
+    Supabase-specific: an adapter maps a verified provider subject to
+    ``external_subject_id``.
     """
 
     __tablename__ = "users"
@@ -50,12 +51,17 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class Student(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Minimal student identity; guests have no user row."""
+    """Minimal student identity; guests have no user row.
+
+    Deleting a user account deletes the student row and, through the existing
+    CASCADE foreign keys, its saved colleges, saved predictions and tracker
+    items.
+    """
 
     __tablename__ = "students"
 
     user_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), unique=True, nullable=True
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=True
     )
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

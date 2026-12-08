@@ -15,9 +15,10 @@ info:
     - Rate limits apply to every endpoint. The `TooManyRequests` response documents the
       `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers, which also
       accompany successful responses.
-    - Authentication is a bearer token. The provider is not decided yet
-      (Supabase Auth or self-managed JWT; see `docs/DECISIONS.md`), so `bearerAuth` is a
-      placeholder. Guest mode works without a token.
+    - Authentication is a bearer token issued through Supabase Auth (email +
+      password; see `docs/DECISIONS.md`), so `bearerAuth` is a Supabase-issued JWT.
+      Guest mode works without a token for public prediction and browsing endpoints;
+      saved colleges, saved predictions and tracker items require a signed-in student.
     - Public endpoints read verified admission data from PostgreSQL. They never call a
       search engine or crawler; missing coverage is reported and queued as a bounded
       background job.
@@ -56,6 +57,14 @@ tags:
     description: Coverage dashboard. Requires the admin or reviewer role.
   - name: admin-usage
     description: API and LLM usage and cost. Requires the admin role.
+  - name: admin-conflicts
+    description: Data conflict resolution. Requires the admin role.
+  - name: admin-gaps
+    description: Missing and outdated coverage. Requires the admin or reviewer role.
+  - name: admin-audit
+    description: Admin action audit log. Requires the admin role.
+  - name: admin-source-documents
+    description: Manual document uploads into the research pipeline. Requires the admin role.
 paths:
   /api/v1/pathways:
     get:
@@ -1132,6 +1141,224 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/conflicts:
+    get:
+      tags: [admin-conflicts]
+      summary: List data conflicts
+      description: Sourced records that share a natural key but disagree on values. An admin resolves each one.
+      operationId: listAdminConflicts
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          required: false
+          description: Filter by conflict workflow state.
+          schema:
+            $ref: "#/components/schemas/ConflictStatus"
+      responses:
+        "200":
+          description: A page of data conflicts.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataConflictPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/conflicts/{conflict_id}:
+    patch:
+      tags: [admin-conflicts]
+      summary: Resolve a data conflict
+      description: Marks the conflict resolved or ignored and records the note and the acting admin in the audit log.
+      operationId: resolveAdminConflict
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ConflictId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataConflictResolve"
+      responses:
+        "200":
+          description: The updated conflict.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataConflict"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/gaps:
+    get:
+      tags: [admin-gaps]
+      summary: List data gaps
+      description: Missing or outdated coverage detected by the research engine, with the job queued to fill each one.
+      operationId: listAdminGaps
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          required: false
+          description: Filter by gap workflow state.
+          schema:
+            $ref: "#/components/schemas/DataGapStatus"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: examination_year
+          in: query
+          required: false
+          description: Filter by examination year.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A page of data gaps.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataGapPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [admin-audit]
+      summary: List admin audit log entries
+      description: Append-only record of actions taken in the admin dashboard, newest first.
+      operationId: listAdminAuditLogs
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: entity_type
+          in: query
+          required: false
+          description: Filter by affected entity type.
+          schema:
+            type: string
+        - name: action
+          in: query
+          required: false
+          description: Filter by action code.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of audit log entries.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAuditLogPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/source-documents:
+    post:
+      tags: [admin-source-documents]
+      summary: Upload a source document
+      description: |
+        Uploads a PDF, XLS, XLSX or CSV into the research pipeline as a
+        source_documents row. The raw file is stored privately and the extracted
+        values go through the normal review flow; nothing is published directly.
+      operationId: uploadAdminSourceDocument
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/SourceDocumentUpload"
+      responses:
+        "201":
+          description: The queued source document.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceDocument"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   securitySchemes:
     bearerAuth:
@@ -1139,8 +1366,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        Placeholder bearer token. The auth provider is not decided yet
-        (Supabase Auth or self-managed JWT; see `docs/DECISIONS.md`).
+        Bearer JWT issued by Supabase Auth (email + password; see
+        `docs/DECISIONS.md`).
   parameters:
     Limit:
       name: limit
@@ -1223,6 +1450,14 @@ components:
       in: path
       required: true
       description: Admission record id.
+      schema:
+        type: string
+        format: uuid
+    ConflictId:
+      name: conflict_id
+      in: path
+      required: true
+      description: Data conflict id.
       schema:
         type: string
         format: uuid
@@ -1823,24 +2058,18 @@ components:
           type: [string, "null"]
     PredictionRequest:
       type: object
-      required: [pathway_id, exam_year, answers]
+      required: [pathway_id, answers]
       properties:
         pathway_id:
           type: string
-        exam_year:
-          type: integer
         answers:
           type: object
           description: Student input keyed by PathwayField.id.
           additionalProperties: true
     PredictionResponse:
       type: object
-      required:
-        [prediction_id, methodology_version, created_at, disclaimer, results, not_enough_data]
+      required: [methodology_version, created_at, disclaimer, results, not_enough_data]
       properties:
-        prediction_id:
-          type: string
-          format: uuid
         methodology_version:
           type: string
           description: Version of the methodology used, so saved predictions can be checked for staleness.
@@ -1872,7 +2101,7 @@ components:
           type: [string, "null"]
         course_id:
           type: [string, "null"]
-        notes:
+        note:
           type: [string, "null"]
     SavedCollege:
       type: object
@@ -1887,7 +2116,7 @@ components:
           type: [string, "null"]
         course_id:
           type: [string, "null"]
-        notes:
+        note:
           type: [string, "null"]
         created_at:
           type: string
@@ -1903,23 +2132,20 @@ components:
         meta:
           $ref: "#/components/schemas/PageMeta"
     SavedPredictionCreate:
-      type: object
-      required: [prediction_id]
-      properties:
-        prediction_id:
-          type: string
-          format: uuid
-        label:
-          type: [string, "null"]
+      description: |
+        The server recomputes the deterministic prediction from this input and
+        stores both the input and the result, so no prediction id is accepted.
+      allOf:
+        - $ref: "#/components/schemas/PredictionRequest"
+        - type: object
+          properties:
+            label:
+              type: [string, "null"]
     SavedPrediction:
       type: object
-      required:
-        [id, prediction_id, pathway_id, methodology_version, stale, created_at]
+      required: [id, pathway_id, methodology_version, input_summary, stale, created_at]
       properties:
         id:
-          type: string
-          format: uuid
-        prediction_id:
           type: string
           format: uuid
         label:
@@ -1934,8 +2160,6 @@ components:
         stale:
           type: boolean
           description: True when newer verified data exists than the data used for this prediction.
-        newer_data_available_at:
-          type: [string, "null"]
         created_at:
           type: string
           format: date-time
@@ -2425,3 +2649,184 @@ components:
             cost_usd:
               type: number
               minimum: 0
+    ConflictStatus:
+      type: string
+      enum: [open, resolved, ignored]
+    DataConflict:
+      type: object
+      required:
+        [id, natural_key_hash, admission_record_id, conflicting_record_id, field_summary, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        natural_key_hash:
+          type: string
+        admission_record_id:
+          type: string
+          format: uuid
+        conflicting_record_id:
+          type: string
+          format: uuid
+        field_summary:
+          type: object
+          additionalProperties: true
+          description: Differing values keyed by field name, with each record's source.
+        status:
+          $ref: "#/components/schemas/ConflictStatus"
+        resolution_note:
+          type: [string, "null"]
+        resolved_by_id:
+          type: [string, "null"]
+        resolved_at:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    DataConflictResolve:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [resolved, ignored]
+        resolution_note:
+          type: [string, "null"]
+    DataConflictPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataConflict"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    DataGapStatus:
+      type: string
+      enum: [open, queued, resolved, ignored]
+    DataGap:
+      type: object
+      required: [id, scope, status, detected_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        admission_system:
+          type: [string, "null"]
+        examination_year:
+          type: [integer, "null"]
+        college_id:
+          type: [string, "null"]
+        course_id:
+          type: [string, "null"]
+        scope:
+          type: string
+        reason:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/DataGapStatus"
+        research_job_id:
+          type: [string, "null"]
+        details:
+          type: object
+          additionalProperties: true
+        detected_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: [string, "null"]
+    DataGapPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataGap"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    AdminAuditLog:
+      type: object
+      required: [id, actor_id, action, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+        action:
+          type: string
+        entity_type:
+          type: [string, "null"]
+        entity_id:
+          type: [string, "null"]
+        summary:
+          type: [string, "null"]
+        before_state:
+          type: [object, "null"]
+          additionalProperties: true
+        after_state:
+          type: [object, "null"]
+          additionalProperties: true
+        request_id:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    AdminAuditLogPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminAuditLog"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    SourceDocumentStatus:
+      type: string
+      enum: [pending, fetched, failed, needs_ocr, skipped]
+    SourceDocumentUpload:
+      type: object
+      required: [file, data_source_id]
+      properties:
+        file:
+          type: string
+          format: binary
+          description: PDF, XLS, XLSX or CSV document.
+        data_source_id:
+          type: string
+          format: uuid
+          description: Registered source the document came from.
+        title:
+          type: [string, "null"]
+    SourceDocument:
+      type: object
+      required: [id, data_source_id, url, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        data_source_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          description: Original URL, or an upload reference for manually uploaded files.
+        mime_type:
+          type: [string, "null"]
+        title:
+          type: [string, "null"]
+        content_hash:
+          type: [string, "null"]
+        file_size_bytes:
+          type: [integer, "null"]
+        status:
+          $ref: "#/components/schemas/SourceDocumentStatus"
+        error:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time

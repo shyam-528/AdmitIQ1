@@ -13,7 +13,9 @@ Rules that apply to every journey:
   filled in.
 - Results are guidance, not admission probabilities, and always link to the methodology
   and disclaimer.
-- Guest mode works without an account. Personal data is kept to what a feature needs and
+- Guest mode works without an account: guests can run predictions and view shortlists.
+  Saved colleges, saved predictions and tracker items require a signed-in student
+  (Supabase Auth, email + password). Personal data is kept to what a feature needs and
   can be deleted by the student.
 - Admin actions are role-guarded (`admin`, `reviewer`) and written to the audit log.
 
@@ -62,8 +64,8 @@ a network failure shows a retryable error state.
 5. The student switches between college view and course view.
 6. The student opens the explanation drawer for a result: why it was banded, the exact
    records used with source links, matched preferences and the methodology version.
-7. The student can save a result, add it to compare (maximum four) or open college detail
-   (journey 3).
+7. The student can save a result (signed-in students; guests are prompted to sign in),
+   add it to compare (maximum four) or open college detail (journey 3).
 8. A live region announces the result count and any filter change to screen readers.
 
 **Edge cases:** no comparable records -> the course appears only under **Not enough
@@ -126,16 +128,18 @@ not zero.
 is awaited, not a guessed date; schedule changed -> the new version is shown and the old
 one marked superseded; offline/error -> cached last-known schedule with a stale notice.
 
-**Open question:** whether tracker items are available to guests or require an account
-(the API lists the tracker as authenticated).
+**Access:** browsing counselling events is public, but tracker items belong to a
+signed-in student. Guests are shown the schedule and asked to sign in before adding an
+item or a reminder.
 
 ### 6. Student dashboard
 
 **Goal:** return to saved work.
 **Phase status:** future phase (wireframe: `07-student-dashboard.md`).
 
-1. The student signs in (or continues as a guest, open question) and lands on the
-   dashboard.
+1. The student signs in with Supabase Auth (email + password) and lands on the
+   dashboard. Guests have no dashboard, but they can still get shortlists from the
+   prediction flow.
 2. Sections: saved colleges, saved shortlists/predictions, tracker items, recent
    predictions.
 3. A saved prediction shows the methodology version and flags when newer verified data
@@ -244,7 +248,9 @@ Every action is recorded in the audit log with actor, timestamp and reason.
 
 ## Open questions
 
-1. Auth provider and session model (DECISIONS.md: pending, needed in Phase 2).
-2. Whether tracker items, saved colleges and saved predictions work for guests or only
-   signed-in students.
-3. Search API, extraction LLM and Python hosting (later phases, per DECISIONS.md).
+1. Extraction LLM provider and model (undecided until Phase 5).
+
+Resolved since the first draft: authentication is Supabase Auth (email + password);
+saved colleges, saved predictions and tracker items are for signed-in students only,
+while guests can still run predictions and view shortlists; Tavily is the search
+provider and Render the Python host (see [DECISIONS.md](DECISIONS.md)).
