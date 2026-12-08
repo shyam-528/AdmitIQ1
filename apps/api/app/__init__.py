@@ -1,0 +1,1 @@
+"""AdmitIQ API application package."""
