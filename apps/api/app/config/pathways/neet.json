@@ -1,0 +1,88 @@
+{
+  "id": "neet",
+  "name": "NEET",
+  "description": "NEET UG admissions through MCC (All India) counselling and state counselling authorities.",
+  "fields": [
+    {
+      "id": "neet_score",
+      "label": "NEET score",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "unit": "marks",
+      "help_text": "Your NEET UG score as published by the exam authority."
+    },
+    {
+      "id": "all_india_rank",
+      "label": "All India Rank",
+      "input_type": "number",
+      "required": true,
+      "min": 1,
+      "unit": "rank",
+      "help_text": "Your NEET UG All India Rank as published by the exam authority."
+    },
+    {
+      "id": "category",
+      "label": "Category",
+      "input_type": "select",
+      "required": true,
+      "help_text": "Your category as defined in the official counselling notification. Options come from verified category codes.",
+      "needs_verification": true
+    },
+    {
+      "id": "category_rank",
+      "label": "Category rank",
+      "input_type": "number",
+      "required": true,
+      "min": 1,
+      "unit": "rank",
+      "help_text": "Your category rank as published by the exam authority."
+    },
+    {
+      "id": "exam_year",
+      "label": "Exam year",
+      "input_type": "number",
+      "required": true,
+      "unit": "year",
+      "help_text": "The year you wrote NEET UG. Accepted years follow the official counselling notifications.",
+      "needs_verification": true
+    },
+    {
+      "id": "domicile_state",
+      "label": "Domicile state",
+      "input_type": "select",
+      "required": true,
+      "help_text": "Your domicile state for state counselling. The state list and domicile rules are loaded from verified data.",
+      "needs_verification": true
+    },
+    {
+      "id": "counselling_preference",
+      "label": "Counselling preference",
+      "input_type": "select",
+      "required": true,
+      "help_text": "The counselling authority you want to be matched through. MCC and each state system are modelled separately; options are loaded from verified data.",
+      "needs_verification": true
+    },
+    {
+      "id": "college_type_preference",
+      "label": "Government, private or deemed colleges",
+      "input_type": "multiselect",
+      "required": false,
+      "options": [
+        { "value": "government", "label": "Government" },
+        { "value": "private", "label": "Private" },
+        { "value": "deemed", "label": "Deemed" }
+      ],
+      "help_text": "Leave empty for no preference. College ownership is matched from verified college records."
+    },
+    {
+      "id": "annual_budget",
+      "label": "Annual budget",
+      "input_type": "number",
+      "required": false,
+      "min": 0,
+      "unit": "INR",
+      "help_text": "The most you can pay in tuition fees per year. Leave empty for no budget filter."
+    }
+  ]
+}

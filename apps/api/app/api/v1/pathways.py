@@ -9,8 +9,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.schemas.problem import ProblemDetails
 from app.schemas.pathway import PathwayDefinition, PathwaySummary
+from app.schemas.problem import ProblemDetails
 from app.services.pathways import get_pathway, list_pathway_summaries
 
 router = APIRouter(prefix="/pathways", tags=["pathways"])

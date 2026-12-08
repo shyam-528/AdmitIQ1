@@ -1,0 +1,109 @@
+{
+  "id": "tnea",
+  "name": "TNEA",
+  "description": "Tamil Nadu Engineering Admissions for undergraduate engineering seats in Tamil Nadu. The backend calculates the TNEA cutoff from the versioned official rule; the student never types it.",
+  "fields": [
+    {
+      "id": "board_marks_12th",
+      "label": "12th board marks",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "unit": "marks",
+      "help_text": "Total marks from your 12th standard board examination, exactly as printed on your mark statement."
+    },
+    {
+      "id": "maths_marks",
+      "label": "Mathematics marks",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "unit": "marks",
+      "help_text": "Your Mathematics mark from the 12th standard examination."
+    },
+    {
+      "id": "physics_marks",
+      "label": "Physics marks",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "unit": "marks",
+      "help_text": "Your Physics mark from the 12th standard examination."
+    },
+    {
+      "id": "chemistry_marks",
+      "label": "Chemistry marks",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "unit": "marks",
+      "help_text": "Your Chemistry mark from the 12th standard examination."
+    },
+    {
+      "id": "board",
+      "label": "Board",
+      "input_type": "text",
+      "required": true,
+      "help_text": "The board that issued your 12th standard certificate."
+    },
+    {
+      "id": "exam_year",
+      "label": "Exam year",
+      "input_type": "number",
+      "required": true,
+      "unit": "year",
+      "help_text": "The year you completed the 12th standard examination. Accepted years follow the official TNEA notification.",
+      "needs_verification": true
+    },
+    {
+      "id": "category",
+      "label": "Category",
+      "input_type": "select",
+      "required": true,
+      "help_text": "Your TNEA category as defined in the official notification for this year. Options come from verified category codes.",
+      "needs_verification": true
+    },
+    {
+      "id": "nativity_eligibility",
+      "label": "Nativity eligibility",
+      "input_type": "checkbox",
+      "required": true,
+      "help_text": "Tick only if you meet the nativity rule in the official TNEA notification. The rule stays unconfirmed until the notification is loaded.",
+      "needs_verification": true
+    },
+    {
+      "id": "preferred_districts",
+      "label": "Preferred districts",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Districts you would study in. Options are served from the verified district catalogue once it is published; leave empty for no preference."
+    },
+    {
+      "id": "preferred_branches",
+      "label": "Preferred branches",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Branches you would study. Options are served from the verified branch taxonomy once it is published; leave empty for no preference."
+    },
+    {
+      "id": "college_type_preference",
+      "label": "Government or private colleges",
+      "input_type": "multiselect",
+      "required": false,
+      "options": [
+        { "value": "government", "label": "Government" },
+        { "value": "private", "label": "Private" }
+      ],
+      "help_text": "Leave empty for no preference. College ownership is matched from verified college records."
+    },
+    {
+      "id": "annual_budget",
+      "label": "Annual budget",
+      "input_type": "number",
+      "required": false,
+      "min": 0,
+      "unit": "INR",
+      "help_text": "The most you can pay in tuition fees per year. Leave empty for no budget filter."
+    }
+  ]
+}

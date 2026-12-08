@@ -1,0 +1,92 @@
+{
+  "id": "jee",
+  "name": "JEE",
+  "description": "Joint Entrance Examination (Main and Advanced) with JoSAA counselling for the participating engineering institutes.",
+  "fields": [
+    {
+      "id": "jee_main_percentile",
+      "label": "JEE Main percentile",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "max": 100,
+      "unit": "percentile",
+      "help_text": "Your JEE Main percentile as published by the exam authority."
+    },
+    {
+      "id": "jee_main_rank",
+      "label": "JEE Main rank",
+      "input_type": "number",
+      "required": true,
+      "min": 1,
+      "unit": "rank",
+      "help_text": "Your JEE Main All India Rank as published by the exam authority."
+    },
+    {
+      "id": "jee_advanced_rank",
+      "label": "JEE Advanced rank",
+      "input_type": "number",
+      "required": false,
+      "min": 1,
+      "unit": "rank",
+      "help_text": "Only if you appeared for JEE Advanced. Leave empty otherwise."
+    },
+    {
+      "id": "category",
+      "label": "Category",
+      "input_type": "select",
+      "required": true,
+      "help_text": "Your category as defined in the official JoSAA notification. Options come from verified category codes.",
+      "needs_verification": true
+    },
+    {
+      "id": "category_rank",
+      "label": "Category rank",
+      "input_type": "number",
+      "required": true,
+      "min": 1,
+      "unit": "rank",
+      "help_text": "Your category rank as published by the exam authority."
+    },
+    {
+      "id": "exam_year",
+      "label": "Exam year",
+      "input_type": "number",
+      "required": true,
+      "unit": "year",
+      "help_text": "The year you wrote JEE Main. Accepted years follow the official JoSAA notification.",
+      "needs_verification": true
+    },
+    {
+      "id": "preferred_branches",
+      "label": "Preferred branches",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Branches you would study. Options are served from the verified branch taxonomy once it is published; leave empty for no preference."
+    },
+    {
+      "id": "preferred_states",
+      "label": "Preferred states",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "States you would study in. Options are served from the verified college catalogue once it is published; leave empty for no preference."
+    },
+    {
+      "id": "college_type",
+      "label": "College type",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Institute types you would accept. Options come from verified JoSAA institute data.",
+      "needs_verification": true
+    },
+    {
+      "id": "annual_budget",
+      "label": "Annual budget",
+      "input_type": "number",
+      "required": false,
+      "min": 0,
+      "unit": "INR",
+      "help_text": "The most you can pay in tuition fees per year. Leave empty for no budget filter."
+    }
+  ]
+}

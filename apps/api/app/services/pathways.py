@@ -23,9 +23,7 @@ def _definitions() -> dict[str, PathwayDefinition]:
     for path in sorted(PATHWAYS_DIR.glob("*.json")):
         definition = PathwayDefinition.model_validate_json(path.read_text(encoding="utf-8"))
         if definition.id != path.stem:
-            raise ValueError(
-                f"pathway id {definition.id!r} does not match file name {path.name!r}"
-            )
+            raise ValueError(f"pathway id {definition.id!r} does not match file name {path.name!r}")
         definitions[definition.id] = definition
     if not definitions:
         raise RuntimeError(f"no pathway definitions found in {PATHWAYS_DIR}")

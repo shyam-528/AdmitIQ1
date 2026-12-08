@@ -1,0 +1,63 @@
+{
+  "id": "srm",
+  "name": "SRM",
+  "description": "SRM admissions through the SRMJEEE entrance examination.",
+  "fields": [
+    {
+      "id": "exam",
+      "label": "Exam",
+      "input_type": "select",
+      "required": true,
+      "options": [{ "value": "srmjeee", "label": "SRMJEEE" }],
+      "help_text": "The entrance examination for this pathway."
+    },
+    {
+      "id": "rank_or_score",
+      "label": "Rank or score",
+      "input_type": "number",
+      "required": true,
+      "min": 0,
+      "help_text": "Your SRMJEEE rank or score as published by the exam authority."
+    },
+    {
+      "id": "exam_year",
+      "label": "Exam year",
+      "input_type": "number",
+      "required": true,
+      "unit": "year",
+      "help_text": "The year you wrote SRMJEEE. Accepted years follow the official SRM admission notification.",
+      "needs_verification": true
+    },
+    {
+      "id": "preferred_campus",
+      "label": "Preferred campus",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Campuses you would study at. Options are served from the verified campus catalogue once it is published; leave empty for no preference."
+    },
+    {
+      "id": "preferred_course",
+      "label": "Preferred course",
+      "input_type": "multiselect",
+      "required": false,
+      "help_text": "Courses you would study. Options are served from the verified course catalogue once it is published; leave empty for no preference."
+    },
+    {
+      "id": "annual_budget",
+      "label": "Annual budget",
+      "input_type": "number",
+      "required": false,
+      "min": 0,
+      "unit": "INR",
+      "help_text": "The most you can pay in tuition fees per year. Leave empty for no budget filter."
+    },
+    {
+      "id": "scholarship_preference",
+      "label": "Scholarship preference",
+      "input_type": "checkbox",
+      "required": false,
+      "help_text": "Tick if you want scholarship options considered. Official scholarship rules stay unconfirmed until published.",
+      "needs_verification": true
+    }
+  ]
+}

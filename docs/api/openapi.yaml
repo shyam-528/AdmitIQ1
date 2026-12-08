@@ -1,0 +1,2427 @@
+openapi: 3.1.0
+info:
+  title: AdmitIQ API
+  version: 0.1.0
+  summary: Admission discovery, comparison and counselling API for students in India.
+  description: |
+    Draft Phase 1 contract for the AdmitIQ API. It is the shared contract for the
+    web client and the FastAPI backend; implementation lands phase by phase.
+
+    Conventions:
+
+    - All endpoints live under `/api/v1`.
+    - Errors use RFC 9457 problem details with media type `application/problem+json`.
+    - List endpoints use `limit`/`offset` pagination and return an `X-Total-Count` header.
+    - Rate limits apply to every endpoint. The `TooManyRequests` response documents the
+      `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` headers, which also
+      accompany successful responses.
+    - Authentication is a bearer token. The provider is not decided yet
+      (Supabase Auth or self-managed JWT; see `docs/DECISIONS.md`), so `bearerAuth` is a
+      placeholder. Guest mode works without a token.
+    - Public endpoints read verified admission data from PostgreSQL. They never call a
+      search engine or crawler; missing coverage is reported and queued as a bounded
+      background job.
+    - Student-facing responses only contain `auto_verified` or `approved` records.
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8000
+    description: Local development
+security:
+  - {}
+tags:
+  - name: pathways
+    description: Declarative pathway and form definitions. Public.
+  - name: predictions
+    description: Deterministic shortlist computation. Public (guest allowed).
+  - name: colleges
+    description: College search, detail and comparison. Public.
+  - name: counselling
+    description: Counselling rounds, dates and deadlines. Public.
+  - name: saved-colleges
+    description: A signed-in student's bookmarked colleges.
+  - name: saved-predictions
+    description: A signed-in student's saved shortlists.
+  - name: tracker
+    description: A signed-in student's counselling tracker.
+  - name: admin-sources
+    description: Source registry management. Requires the admin role.
+  - name: admin-jobs
+    description: Research job monitoring and manual starts. Requires the admin role.
+  - name: admin-records
+    description: Extracted admission record browsing. Requires the admin or reviewer role.
+  - name: admin-review
+    description: Review queue decisions. Requires the admin or reviewer role.
+  - name: admin-coverage
+    description: Coverage dashboard. Requires the admin or reviewer role.
+  - name: admin-usage
+    description: API and LLM usage and cost. Requires the admin role.
+paths:
+  /api/v1/pathways:
+    get:
+      tags: [pathways]
+      summary: List admission pathways
+      description: Returns the configured pathways (TNEA, JEE, SRM, VIT, NEET) in stable id order.
+      operationId: listPathways
+      responses:
+        "200":
+          description: All configured pathways.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PathwaySummary"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/pathways/{pathway_id}/form-schema:
+    get:
+      tags: [pathways]
+      summary: Get one pathway form definition
+      description: |
+        Returns the declarative form definition. The web client validates input with
+        Zod from the same definition the API validates with Pydantic. Fields whose
+        official per-year rule is unconfirmed carry `needs_verification: true`.
+      operationId: getPathwayFormSchema
+      parameters:
+        - $ref: "#/components/parameters/PathwayId"
+      responses:
+        "200":
+          description: The pathway form definition.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PathwayDefinition"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/predictions:
+    post:
+      tags: [predictions]
+      summary: Compute a ranked shortlist
+      description: |
+        Runs the deterministic prediction engine for one pathway and returns the
+        three bands plus a separate list of courses with not enough verified data.
+        The engine never uses an LLM. Guest requests are allowed; a bearer token
+        links the result to a signed-in student.
+      operationId: createPrediction
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PredictionRequest"
+      responses:
+        "200":
+          description: The computed shortlist.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PredictionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/colleges:
+    get:
+      tags: [colleges]
+      summary: Search colleges
+      operationId: listColleges
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Filter by state name.
+          schema:
+            type: string
+        - name: city
+          in: query
+          required: false
+          description: Filter by city name.
+          schema:
+            type: string
+        - name: course
+          in: query
+          required: false
+          description: Filter by course or branch name.
+          schema:
+            type: string
+        - name: search
+          in: query
+          required: false
+          description: Free-text match on college name and aliases.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: A page of colleges.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollegePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/colleges/compare:
+    get:
+      tags: [colleges]
+      summary: Compare colleges
+      description: Compares two to four colleges side by side (fees, courses, location, facilities, placements and requirements).
+      operationId: compareColleges
+      parameters:
+        - name: college_ids
+          in: query
+          required: true
+          description: Two to four college ids.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 2
+            maxItems: 4
+            items:
+              type: string
+              format: uuid
+      responses:
+        "200":
+          description: The comparison.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComparisonResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/colleges/{college_id}:
+    get:
+      tags: [colleges]
+      summary: Get college detail
+      description: Returns the college profile with courses, fees, placements, seats, counselling rounds and historical trends.
+      operationId: getCollege
+      parameters:
+        - $ref: "#/components/parameters/CollegeId"
+      responses:
+        "200":
+          description: The college profile.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CollegeDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/counselling-events:
+    get:
+      tags: [counselling]
+      summary: List counselling events
+      description: Counselling rounds, dates and deadlines for MCC and the state counselling authorities.
+      operationId: listCounsellingEvents
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: year
+          in: query
+          required: false
+          description: Filter by examination year.
+          schema:
+            type: integer
+            minimum: 2000
+      responses:
+        "200":
+          description: A page of counselling events.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CounsellingEventPage"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/saved-colleges:
+    get:
+      tags: [saved-colleges]
+      summary: List saved colleges
+      operationId: listSavedColleges
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of saved colleges.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCollegePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [saved-colleges]
+      summary: Save a college
+      operationId: saveCollege
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedCollegeCreate"
+      responses:
+        "201":
+          description: The saved college.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCollege"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/saved-colleges/{saved_college_id}:
+    delete:
+      tags: [saved-colleges]
+      summary: Remove a saved college
+      operationId: deleteSavedCollege
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SavedCollegeId"
+      responses:
+        "204":
+          description: Removed.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/saved-predictions:
+    get:
+      tags: [saved-predictions]
+      summary: List saved predictions
+      operationId: listSavedPredictions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: A page of saved predictions.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedPredictionPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [saved-predictions]
+      summary: Save a prediction
+      operationId: savePrediction
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SavedPredictionCreate"
+      responses:
+        "201":
+          description: The saved prediction.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedPrediction"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/saved-predictions/{saved_prediction_id}:
+    delete:
+      tags: [saved-predictions]
+      summary: Remove a saved prediction
+      operationId: deleteSavedPrediction
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SavedPredictionId"
+      responses:
+        "204":
+          description: Removed.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/tracker:
+    get:
+      tags: [tracker]
+      summary: List tracker items
+      operationId: listTrackerItems
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          required: false
+          description: Filter by tracker status.
+          schema:
+            $ref: "#/components/schemas/TrackerItemStatus"
+      responses:
+        "200":
+          description: A page of tracker items.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackerItemPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [tracker]
+      summary: Create a tracker item
+      operationId: createTrackerItem
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackerItemCreate"
+      responses:
+        "201":
+          description: The tracker item.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackerItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/tracker/{tracker_item_id}:
+    patch:
+      tags: [tracker]
+      summary: Update a tracker item
+      operationId: updateTrackerItem
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TrackerItemId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackerItemUpdate"
+      responses:
+        "200":
+          description: The updated tracker item.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrackerItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      tags: [tracker]
+      summary: Delete a tracker item
+      operationId: deleteTrackerItem
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TrackerItemId"
+      responses:
+        "204":
+          description: Removed.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/sources:
+    get:
+      tags: [admin-sources]
+      summary: List data sources
+      operationId: listAdminSources
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: is_active
+          in: query
+          required: false
+          description: Filter by active state.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: A page of data sources.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSourcePage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [admin-sources]
+      summary: Register a data source
+      operationId: createAdminSource
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataSourceCreate"
+      responses:
+        "201":
+          description: The registered source.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/sources/{source_id}:
+    patch:
+      tags: [admin-sources]
+      summary: Update a data source
+      operationId: updateAdminSource
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataSourceUpdate"
+      responses:
+        "200":
+          description: The updated source.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/jobs:
+    get:
+      tags: [admin-jobs]
+      summary: List research jobs
+      operationId: listAdminJobs
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: status
+          in: query
+          required: false
+          description: Filter by job status.
+          schema:
+            $ref: "#/components/schemas/ResearchJobStatus"
+      responses:
+        "200":
+          description: A page of research jobs.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchJobPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [admin-jobs]
+      summary: Start a research job
+      description: Creates a bounded, de-duplicated research job. The job runs in the worker, never inside the request.
+      operationId: createAdminJob
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResearchJobCreate"
+      responses:
+        "201":
+          description: The queued research job.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchJob"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/jobs/{job_id}:
+    get:
+      tags: [admin-jobs]
+      summary: Get a research job
+      operationId: getAdminJob
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: The research job with its budgets, status and error.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResearchJob"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/records:
+    get:
+      tags: [admin-records]
+      summary: Browse extracted records
+      operationId: listAdminRecords
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: verification_status
+          in: query
+          required: false
+          description: Filter by review state.
+          schema:
+            $ref: "#/components/schemas/VerificationStatus"
+        - name: examination_year
+          in: query
+          required: false
+          description: Filter by examination year.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A page of admission records.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmissionRecordPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/records/{record_id}:
+    get:
+      tags: [admin-records]
+      summary: Get an extracted record
+      operationId: getAdminRecord
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RecordId"
+      responses:
+        "200":
+          description: The record with its raw source row.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmissionRecord"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/review:
+    get:
+      tags: [admin-review]
+      summary: List the review queue
+      operationId: listAdminReviewQueue
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A page of records awaiting review.
+          headers:
+            X-Total-Count:
+              $ref: "#/components/headers/TotalCount"
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmissionRecordPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/review/{record_id}/decision:
+    post:
+      tags: [admin-review]
+      summary: Decide on a record
+      description: Approve, reject or edit-and-approve one extracted record. Every decision is written to the verification log and the admin audit log.
+      operationId: decideAdminReview
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/RecordId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewDecision"
+      responses:
+        "200":
+          description: The updated record.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdmissionRecord"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/review/bulk:
+    post:
+      tags: [admin-review]
+      summary: Decide on records in bulk
+      operationId: bulkDecideAdminReview
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkReviewDecision"
+      responses:
+        "200":
+          description: Per-record outcome of the bulk decision.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkReviewResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/coverage:
+    get:
+      tags: [admin-coverage]
+      summary: Get the coverage dashboard
+      description: Verified records against the expected set per state, system, college, course and year.
+      operationId: getAdminCoverage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: admission_system
+          in: query
+          required: false
+          description: Filter by admission system code.
+          schema:
+            type: string
+        - name: examination_year
+          in: query
+          required: false
+          description: Filter by examination year.
+          schema:
+            type: integer
+        - name: baseline
+          in: query
+          required: false
+          description: Expected-set baseline used for the gap calculation.
+          schema:
+            type: string
+            enum: [previous_year, seat_matrix]
+            default: previous_year
+      responses:
+        "200":
+          description: The coverage snapshot.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoverageSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/admin/usage:
+    get:
+      tags: [admin-usage]
+      summary: Get API and LLM usage
+      description: Aggregated search, LLM and other paid-provider usage with cost, for a date range.
+      operationId: getAdminUsage
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Inclusive start date.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Inclusive end date.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The usage report.
+          headers:
+            RateLimit-Limit:
+              $ref: "#/components/headers/RateLimitLimit"
+            RateLimit-Remaining:
+              $ref: "#/components/headers/RateLimitRemaining"
+            RateLimit-Reset:
+              $ref: "#/components/headers/RateLimitReset"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsageReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Placeholder bearer token. The auth provider is not decided yet
+        (Supabase Auth or self-managed JWT; see `docs/DECISIONS.md`).
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items to return.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Offset:
+      name: offset
+      in: query
+      required: false
+      description: Number of items to skip.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    PathwayId:
+      name: pathway_id
+      in: path
+      required: true
+      description: Stable pathway id.
+      schema:
+        type: string
+        pattern: "^[a-z][a-z0-9_-]*$"
+      example: tnea
+    CollegeId:
+      name: college_id
+      in: path
+      required: true
+      description: College id.
+      schema:
+        type: string
+        format: uuid
+    SavedCollegeId:
+      name: saved_college_id
+      in: path
+      required: true
+      description: Saved-college id.
+      schema:
+        type: string
+        format: uuid
+    SavedPredictionId:
+      name: saved_prediction_id
+      in: path
+      required: true
+      description: Saved-prediction id.
+      schema:
+        type: string
+        format: uuid
+    TrackerItemId:
+      name: tracker_item_id
+      in: path
+      required: true
+      description: Tracker item id.
+      schema:
+        type: string
+        format: uuid
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      description: Data source id.
+      schema:
+        type: string
+        format: uuid
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      description: Research job id.
+      schema:
+        type: string
+        format: uuid
+    RecordId:
+      name: record_id
+      in: path
+      required: true
+      description: Admission record id.
+      schema:
+        type: string
+        format: uuid
+  headers:
+    RateLimitLimit:
+      description: Requests allowed in the current window.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitRemaining:
+      description: Requests remaining in the current window.
+      schema:
+        type: integer
+        minimum: 0
+    RateLimitReset:
+      description: Seconds until the current window resets.
+      schema:
+        type: integer
+        minimum: 0
+    TotalCount:
+      description: Total number of items matching the query, ignoring pagination.
+      schema:
+        type: integer
+        minimum: 0
+  responses:
+    BadRequest:
+      description: The request could not be understood.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing or invalid bearer token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: The token is valid but the role is not allowed to perform this action.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: The requested resource does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Conflict:
+      description: The request conflicts with the current state of the resource.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    UnprocessableEntity:
+      description: The request is well formed but fails validation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    TooManyRequests:
+      description: Rate limit exceeded.
+      headers:
+        RateLimit-Limit:
+          $ref: "#/components/headers/RateLimitLimit"
+        RateLimit-Remaining:
+          $ref: "#/components/headers/RateLimitRemaining"
+        RateLimit-Reset:
+          $ref: "#/components/headers/RateLimitReset"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+  schemas:
+    ProblemDetails:
+      type: object
+      description: RFC 9457 problem details. Extension members are allowed.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: [string, "null"]
+        instance:
+          type: [string, "null"]
+      additionalProperties: true
+      example:
+        type: "urn:admitiq:problem:pathway-not-found"
+        title: Pathway not found
+        status: 404
+        detail: "No pathway is configured with id 'unknown'."
+        instance: /api/v1/pathways/unknown/form-schema
+    FieldOption:
+      type: object
+      required: [value, label]
+      additionalProperties: false
+      properties:
+        value:
+          type: string
+          minLength: 1
+        label:
+          type: string
+          minLength: 1
+    PathwayField:
+      type: object
+      description: |
+        One student input. `options` is null when accepted values come from
+        verified catalogue data that is not loaded yet; values are never invented.
+      required: [id, label, input_type]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        label:
+          type: string
+          minLength: 1
+        input_type:
+          type: string
+          enum: [text, number, select, multiselect, checkbox]
+        required:
+          type: boolean
+          default: true
+        options:
+          type: [array, "null"]
+          items:
+            $ref: "#/components/schemas/FieldOption"
+        min:
+          type: [number, "null"]
+        max:
+          type: [number, "null"]
+        pattern:
+          type: [string, "null"]
+        unit:
+          type: [string, "null"]
+        help_text:
+          type: [string, "null"]
+        needs_verification:
+          type: boolean
+          default: false
+    PathwayDefinition:
+      type: object
+      required: [id, name, description, fields]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          pattern: "^[a-z][a-z0-9_-]*$"
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        fields:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/PathwayField"
+    PathwaySummary:
+      type: object
+      required: [id, name, description]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+    PageMeta:
+      type: object
+      required: [limit, offset, total]
+      properties:
+        limit:
+          type: integer
+          minimum: 0
+        offset:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        has_more:
+          type: boolean
+    CollegeSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        short_name:
+          type: [string, "null"]
+        city:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        ownership:
+          type: [string, "null"]
+        accreditation:
+          type: [string, "null"]
+        website:
+          type: [string, "null"]
+    CampusSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        address_line:
+          type: [string, "null"]
+        hostel_available:
+          type: [boolean, "null"]
+        facilities:
+          type: array
+          items:
+            type: string
+    CourseSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        degree:
+          type: [string, "null"]
+        branch:
+          type: [string, "null"]
+        campus_id:
+          type: [string, "null"]
+        duration_years:
+          type: [number, "null"]
+    FeeStructure:
+      type: object
+      required: [fee_type, amount, currency, academic_year]
+      properties:
+        fee_type:
+          type: string
+          enum: [tuition, hostel, other]
+        amount:
+          type: number
+          minimum: 0
+        currency:
+          type: string
+          default: INR
+        academic_year:
+          type: integer
+        source_url:
+          type: [string, "null"]
+    PlacementStatistic:
+      type: object
+      required: [year]
+      properties:
+        year:
+          type: integer
+        median_package:
+          type: [number, "null"]
+        average_package:
+          type: [number, "null"]
+        placement_rate:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        students_placed:
+          type: [integer, "null"]
+        source_url:
+          type: [string, "null"]
+    RuleSummary:
+      type: object
+      required: [rule_code]
+      properties:
+        rule_code:
+          type: string
+        description:
+          type: [string, "null"]
+        rule_value:
+          type: object
+          additionalProperties: true
+        source_url:
+          type: [string, "null"]
+        verification_status:
+          type: [string, "null"]
+    SeatSummary:
+      type: object
+      required: [year, round, quota, category, seat_count]
+      properties:
+        year:
+          type: integer
+        round:
+          type: string
+        quota:
+          type: string
+        category:
+          type: string
+        seat_count:
+          type: integer
+          minimum: 0
+        source_url:
+          type: [string, "null"]
+    CounsellingRoundSummary:
+      type: object
+      required: [year, round_code]
+      properties:
+        year:
+          type: integer
+        round_code:
+          type: string
+        round_name:
+          type: [string, "null"]
+        counselling_authority:
+          type: [string, "null"]
+        starts_at:
+          type: [string, "null"]
+        ends_at:
+          type: [string, "null"]
+        source_url:
+          type: [string, "null"]
+    TrendPoint:
+      type: object
+      required: [year, round, quota, category, metric_type]
+      properties:
+        year:
+          type: integer
+        round:
+          type: string
+        quota:
+          type: string
+        category:
+          type: string
+        metric_type:
+          type: string
+          description: Metric type code, for example TNEA_CUTOFF_MARK or JOSAA_CLOSING_RANK.
+        opening_value:
+          type: [number, "null"]
+        closing_value:
+          type: [number, "null"]
+        seat_count:
+          type: [integer, "null"]
+        source_url:
+          type: [string, "null"]
+    CollegeDetail:
+      allOf:
+        - $ref: "#/components/schemas/CollegeSummary"
+        - type: object
+          properties:
+            campuses:
+              type: array
+              items:
+                $ref: "#/components/schemas/CampusSummary"
+            courses:
+              type: array
+              items:
+                $ref: "#/components/schemas/CourseSummary"
+            fees:
+              type: array
+              items:
+                $ref: "#/components/schemas/FeeStructure"
+            hostel_available:
+              type: [boolean, "null"]
+            placements:
+              type: array
+              items:
+                $ref: "#/components/schemas/PlacementStatistic"
+            facilities:
+              type: array
+              items:
+                type: string
+            admission_exams:
+              type: array
+              items:
+                type: string
+            eligibility_rules:
+              type: array
+              items:
+                $ref: "#/components/schemas/RuleSummary"
+            seat_availability:
+              type: array
+              items:
+                $ref: "#/components/schemas/SeatSummary"
+            counselling_rounds:
+              type: array
+              items:
+                $ref: "#/components/schemas/CounsellingRoundSummary"
+            trends:
+              type: array
+              items:
+                $ref: "#/components/schemas/TrendPoint"
+            last_verified_at:
+              type: [string, "null"]
+    CollegePage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CollegeSummary"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    CollegeComparison:
+      type: object
+      required: [college]
+      properties:
+        college:
+          $ref: "#/components/schemas/CollegeSummary"
+        fees:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeeStructure"
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseSummary"
+        location:
+          type: [object, "null"]
+          additionalProperties: true
+        facilities:
+          type: array
+          items:
+            type: string
+        placements:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlacementStatistic"
+        eligibility_rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleSummary"
+    ComparisonResponse:
+      type: object
+      required: [colleges, generated_at]
+      properties:
+        colleges:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/CollegeComparison"
+        generated_at:
+          type: string
+          format: date-time
+    CounsellingEvent:
+      type: object
+      required: [id, admission_system, year, round_code]
+      properties:
+        id:
+          type: string
+          format: uuid
+        admission_system:
+          type: string
+        year:
+          type: integer
+        round_code:
+          type: string
+        round_name:
+          type: [string, "null"]
+        counselling_authority:
+          type: [string, "null"]
+        starts_at:
+          type: [string, "null"]
+        ends_at:
+          type: [string, "null"]
+        details:
+          type: object
+          additionalProperties: true
+        source_url:
+          type: [string, "null"]
+        last_verified_at:
+          type: [string, "null"]
+    CounsellingEventPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CounsellingEvent"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    Band:
+      type: string
+      enum: [likely, possible, ambitious]
+    RecordUsed:
+      type: object
+      required: [record_id, year, round, quota, category, metric_type, source_url]
+      properties:
+        record_id:
+          type: string
+          format: uuid
+        year:
+          type: integer
+        round:
+          type: string
+        quota:
+          type: string
+        category:
+          type: string
+        metric_type:
+          type: string
+        opening_value:
+          type: [number, "null"]
+        closing_value:
+          type: [number, "null"]
+        source_url:
+          type: string
+        source_page:
+          type: [string, "null"]
+    FeeInfo:
+      type: object
+      properties:
+        amount:
+          type: [number, "null"]
+        currency:
+          type: string
+          default: INR
+        academic_year:
+          type: [integer, "null"]
+        note:
+          type: [string, "null"]
+    CoverageNotice:
+      type: object
+      required: [message, research_job_enqueued]
+      properties:
+        message:
+          type: string
+        research_job_enqueued:
+          type: boolean
+        affected_scopes:
+          type: array
+          items:
+            type: string
+    PredictionResult:
+      type: object
+      required: [college, course, band, margin, margin_unit, records_used, fee, data_quality_flags]
+      properties:
+        college:
+          $ref: "#/components/schemas/CollegeSummary"
+        course:
+          $ref: "#/components/schemas/CourseSummary"
+        band:
+          $ref: "#/components/schemas/Band"
+        margin:
+          type: number
+        margin_unit:
+          type: string
+          enum: [percent, points]
+        records_used:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RecordUsed"
+        fee:
+          $ref: "#/components/schemas/FeeInfo"
+        matched_preferences:
+          type: array
+          items:
+            type: string
+        data_quality_flags:
+          type: array
+          items:
+            type: string
+            enum: [limited_data, volatile_years, fee_not_available, coverage_gap]
+        last_verified_at:
+          type: [string, "null"]
+    UnbandedResult:
+      type: object
+      required: [college, course, reason]
+      properties:
+        college:
+          $ref: "#/components/schemas/CollegeSummary"
+        course:
+          $ref: "#/components/schemas/CourseSummary"
+        reason:
+          type: string
+          description: Why no band was assigned, for example no comparable verified records.
+        last_verified_at:
+          type: [string, "null"]
+    PredictionRequest:
+      type: object
+      required: [pathway_id, exam_year, answers]
+      properties:
+        pathway_id:
+          type: string
+        exam_year:
+          type: integer
+        answers:
+          type: object
+          description: Student input keyed by PathwayField.id.
+          additionalProperties: true
+    PredictionResponse:
+      type: object
+      required:
+        [prediction_id, methodology_version, created_at, disclaimer, results, not_enough_data]
+      properties:
+        prediction_id:
+          type: string
+          format: uuid
+        methodology_version:
+          type: string
+          description: Version of the methodology used, so saved predictions can be checked for staleness.
+        created_at:
+          type: string
+          format: date-time
+        disclaimer:
+          type: string
+        coverage_notice:
+          oneOf:
+            - $ref: "#/components/schemas/CoverageNotice"
+            - type: "null"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/PredictionResult"
+        not_enough_data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnbandedResult"
+    SavedCollegeCreate:
+      type: object
+      required: [college_id]
+      properties:
+        college_id:
+          type: string
+          format: uuid
+        campus_id:
+          type: [string, "null"]
+        course_id:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+    SavedCollege:
+      type: object
+      required: [id, college, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        college:
+          $ref: "#/components/schemas/CollegeSummary"
+        campus_id:
+          type: [string, "null"]
+        course_id:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    SavedCollegePage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedCollege"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    SavedPredictionCreate:
+      type: object
+      required: [prediction_id]
+      properties:
+        prediction_id:
+          type: string
+          format: uuid
+        label:
+          type: [string, "null"]
+    SavedPrediction:
+      type: object
+      required:
+        [id, prediction_id, pathway_id, methodology_version, stale, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        prediction_id:
+          type: string
+          format: uuid
+        label:
+          type: [string, "null"]
+        pathway_id:
+          type: string
+        methodology_version:
+          type: string
+        input_summary:
+          type: object
+          additionalProperties: true
+        stale:
+          type: boolean
+          description: True when newer verified data exists than the data used for this prediction.
+        newer_data_available_at:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    SavedPredictionPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedPrediction"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    TrackerItemStatus:
+      type: string
+      enum: [upcoming, in_progress, completed, missed]
+    TrackerItemCreate:
+      type: object
+      required: [admission_system, year, round, title]
+      properties:
+        admission_system:
+          type: string
+        year:
+          type: integer
+        round:
+          type: string
+        title:
+          type: string
+        deadline:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+    TrackerItemUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        deadline:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/TrackerItemStatus"
+    TrackerItem:
+      type: object
+      required: [id, admission_system, year, round, title, status, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        admission_system:
+          type: string
+        year:
+          type: integer
+        round:
+          type: string
+        title:
+          type: string
+        deadline:
+          type: [string, "null"]
+        status:
+          $ref: "#/components/schemas/TrackerItemStatus"
+        notes:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TrackerItemPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrackerItem"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    SourceType:
+      type: string
+      enum: [official_authority, institution, secondary]
+    CrawlPolicy:
+      type: string
+      enum: [allowed, manual_only, blocked]
+    FetchMethod:
+      type: string
+      enum: [static, playwright]
+    DataSource:
+      type: object
+      required:
+        [id, domain, name, source_type, reliability_tier, crawl_policy, fetch_method, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        domain:
+          type: string
+        name:
+          type: string
+        base_url:
+          type: [string, "null"]
+        admission_system:
+          type: [string, "null"]
+        source_type:
+          $ref: "#/components/schemas/SourceType"
+        reliability_tier:
+          type: integer
+          minimum: 1
+          maximum: 3
+        crawl_policy:
+          $ref: "#/components/schemas/CrawlPolicy"
+        fetch_method:
+          $ref: "#/components/schemas/FetchMethod"
+        is_active:
+          type: boolean
+        last_crawled_at:
+          type: [string, "null"]
+        notes:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    DataSourceCreate:
+      type: object
+      required: [domain, name, source_type, reliability_tier]
+      properties:
+        domain:
+          type: string
+        name:
+          type: string
+        base_url:
+          type: [string, "null"]
+        admission_system:
+          type: [string, "null"]
+        source_type:
+          $ref: "#/components/schemas/SourceType"
+        reliability_tier:
+          type: integer
+          minimum: 1
+          maximum: 3
+        crawl_policy:
+          $ref: "#/components/schemas/CrawlPolicy"
+        fetch_method:
+          $ref: "#/components/schemas/FetchMethod"
+        notes:
+          type: [string, "null"]
+    DataSourceUpdate:
+      type: object
+      properties:
+        crawl_policy:
+          $ref: "#/components/schemas/CrawlPolicy"
+        fetch_method:
+          $ref: "#/components/schemas/FetchMethod"
+        is_active:
+          type: boolean
+        reliability_tier:
+          type: integer
+          minimum: 1
+          maximum: 3
+        notes:
+          type: [string, "null"]
+    DataSourcePage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataSource"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    ResearchJobStatus:
+      type: string
+      enum: [queued, running, succeeded, failed, cancelled]
+    ResearchStage:
+      type: string
+      enum: [discover, fetch, extract, normalise, validate, verify, review, publish]
+    ResearchJob:
+      type: object
+      required:
+        [id, scope, dedupe_key, status, max_pages, max_depth, max_runtime_seconds, max_llm_spend_usd, attempts, max_attempts, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        admission_system:
+          type: [string, "null"]
+        examination_year:
+          type: [integer, "null"]
+        scope:
+          type: string
+        dedupe_key:
+          type: string
+        stage:
+          oneOf:
+            - $ref: "#/components/schemas/ResearchStage"
+            - type: "null"
+        status:
+          $ref: "#/components/schemas/ResearchJobStatus"
+        data_source_id:
+          type: [string, "null"]
+        max_pages:
+          type: integer
+        max_depth:
+          type: integer
+        max_runtime_seconds:
+          type: integer
+        max_llm_spend_usd:
+          type: number
+        attempts:
+          type: integer
+        max_attempts:
+          type: integer
+        cooldown_until:
+          type: [string, "null"]
+        scheduled_at:
+          type: [string, "null"]
+        started_at:
+          type: [string, "null"]
+        finished_at:
+          type: [string, "null"]
+        last_error:
+          type: [string, "null"]
+        stats:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+    ResearchJobCreate:
+      type: object
+      required: [admission_system, examination_year, scope]
+      properties:
+        admission_system:
+          type: string
+        examination_year:
+          type: integer
+        scope:
+          type: string
+        data_source_id:
+          type: [string, "null"]
+        max_pages:
+          type: integer
+          minimum: 1
+        max_depth:
+          type: integer
+          minimum: 0
+        max_runtime_seconds:
+          type: integer
+          minimum: 1
+        max_llm_spend_usd:
+          type: number
+          minimum: 0
+    ResearchJobPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResearchJob"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    ExtractionMethod:
+      type: string
+      enum: [manual, table_parser, llm]
+    VerificationStatus:
+      type: string
+      enum: [pending_review, auto_verified, approved, rejected, superseded]
+    AdmissionRecord:
+      type: object
+      required:
+        [id, admission_system, examination_year, college_id, course_id, round, quota, category_code, metric_type, source_document_id, extraction_method, verification_status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        admission_system:
+          type: string
+        examination_year:
+          type: integer
+        college_id:
+          type: string
+          format: uuid
+        campus_id:
+          type: [string, "null"]
+        course_id:
+          type: string
+          format: uuid
+        round:
+          type: string
+        quota:
+          type: string
+        category_code:
+          type: string
+        category_raw_label:
+          type: string
+        metric_type:
+          type: string
+        opening_value:
+          type: [number, "null"]
+        closing_value:
+          type: [number, "null"]
+        seat_count:
+          type: [integer, "null"]
+        source_document_id:
+          type: string
+          format: uuid
+        source_page:
+          type: [string, "null"]
+        source_table_reference:
+          type: [string, "null"]
+        extraction_method:
+          $ref: "#/components/schemas/ExtractionMethod"
+        confidence:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        verification_status:
+          $ref: "#/components/schemas/VerificationStatus"
+        verified_by_id:
+          type: [string, "null"]
+        verified_at:
+          type: [string, "null"]
+        supersedes_id:
+          type: [string, "null"]
+        is_synthetic:
+          type: boolean
+        raw_row:
+          type: object
+          additionalProperties: true
+    AdmissionRecordPage:
+      type: object
+      required: [items, meta]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdmissionRecord"
+        meta:
+          $ref: "#/components/schemas/PageMeta"
+    ReviewDecision:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [approve, reject, edit_and_approve]
+        edits:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Corrected field values; only allowed with edit_and_approve.
+        reason:
+          type: [string, "null"]
+    BulkReviewDecision:
+      type: object
+      required: [record_ids, action]
+      properties:
+        record_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+        action:
+          type: string
+          enum: [approve, reject]
+        reason:
+          type: [string, "null"]
+    BulkReviewResult:
+      type: object
+      required: [updated, failed]
+      properties:
+        updated:
+          type: array
+          items:
+            type: string
+            format: uuid
+        failed:
+          type: array
+          items:
+            type: object
+            required: [record_id, reason]
+            properties:
+              record_id:
+                type: string
+                format: uuid
+              reason:
+                type: string
+    CoverageCell:
+      type: object
+      required: [verified_count]
+      properties:
+        admission_system:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        college_id:
+          type: [string, "null"]
+        course_id:
+          type: [string, "null"]
+        examination_year:
+          type: [integer, "null"]
+        verified_count:
+          type: integer
+          minimum: 0
+        expected_count:
+          type: [integer, "null"]
+          minimum: 0
+        coverage_ratio:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        details:
+          type: object
+          additionalProperties: true
+    CoverageSnapshot:
+      type: object
+      required: [generated_at, baseline, cells]
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        baseline:
+          type: string
+          enum: [previous_year, seat_matrix]
+        cells:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoverageCell"
+    ProviderUsageRow:
+      type: object
+      required: [provider, operation, requests]
+      properties:
+        provider:
+          type: string
+        operation:
+          type: string
+        model:
+          type: [string, "null"]
+        requests:
+          type: integer
+          minimum: 0
+        prompt_tokens:
+          type: integer
+          minimum: 0
+        completion_tokens:
+          type: integer
+          minimum: 0
+        total_tokens:
+          type: integer
+          minimum: 0
+        cost_usd:
+          type: number
+          minimum: 0
+        avg_latency_ms:
+          type: number
+          minimum: 0
+    UsageReport:
+      type: object
+      required: [period, providers, totals]
+      properties:
+        period:
+          type: object
+          required: [from, to]
+          properties:
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProviderUsageRow"
+        totals:
+          type: object
+          required: [requests, cost_usd]
+          properties:
+            requests:
+              type: integer
+              minimum: 0
+            cost_usd:
+              type: number
+              minimum: 0

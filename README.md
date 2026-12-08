@@ -13,8 +13,9 @@ settled choices in [docs/DECISIONS.md](docs/DECISIONS.md).
 ## Status
 
 Phase 1 - product foundation. This repository currently contains the backend
-skeleton (health endpoints only), the Compose stack and developer tooling. The
-Next.js app in `apps/web` is built by the frontend workstream.
+skeleton (health endpoints only), the database schema and migrations, the
+Compose stack, developer tooling, and a Next.js App Router shell (design tokens
+only) in `apps/web`.
 
 ## Prerequisites
 
@@ -88,8 +89,9 @@ to `localhost` when running the API directly against the Compose database.
 ```
 AdmitIQ/
 ├── apps/
-│   └── api/            FastAPI backend: app/ (api, core, db, domain, engine,
-│                       research, schemas), worker, tests, Dockerfile
+│   ├── api/            FastAPI backend: app/ (api, core, db, domain, engine,
+│   │                   research, schemas), worker, tests, Dockerfile
+│   └── web/            Next.js App Router shell (student app + /admin later)
 ├── docs/               Requirements, phase scope, decisions and ADRs
 ├── .github/workflows/  CI (API checks, web checks, migrations)
 ├── docker-compose.yml  web, api, worker, postgres 16, redis 7
@@ -97,5 +99,4 @@ AdmitIQ/
 └── .env.example        Every environment variable, grouped and commented
 ```
 
-`apps/web` (Next.js frontend) will be added by the frontend workstream and will
-appear under `apps/` alongside `api`.
+
