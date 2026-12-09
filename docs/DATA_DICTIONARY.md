@@ -3,9 +3,9 @@
 This document describes every table in the Phase 1 schema, the enums behind its
 columns and the rules the data must satisfy. The SQLAlchemy models live in
 `apps/api/app/db/models/` and the migrations in
-`apps/api/alembic/versions/` (`0001_initial_schema.py` plus the follow-up fixes in
-`0002_schema_audit_fixes.py`), with the visual overview in
-[`ER_DIAGRAM.md`](ER_DIAGRAM.md).
+`apps/api/alembic/versions/` (`0001_initial_schema.py`, `0002_schema_audit_fixes.py`,
+`0003_import_action_and_nullable_audit_actor.py` and `0004_tnea_groundwork_columns.py`),
+with the visual overview in [`ER_DIAGRAM.md`](ER_DIAGRAM.md).
 
 ## Conventions
 
@@ -242,8 +242,14 @@ names.
 **Purpose.** Normalised category code for one admission system.
 
 **Key columns.** `admission_system_id`, `code`, `canonical_label`, `aliases`
-(JSONB list of raw labels), `description`, `is_active`. Unique on
-(`admission_system_id`, `code`).
+(JSONB list of raw labels), `description`, `is_active`, `needs_verification`
+(default true), `source_document_id` (nullable), `source_page` (nullable).
+Unique on (`admission_system_id`, `code`).
+
+**Rule.** A code read from an official document stays `needs_verification`
+until the owner confirms it; the source columns record which document and
+page the code, label and any quoted percentage came from. The seed never
+overwrites an existing code.
 
 **Relationships.** Belongs to an admission system; optionally referenced by
 `admission_records.category_code_id`.
@@ -254,7 +260,13 @@ names.
 shape as `category_codes`.
 
 **Key columns.** `admission_system_id`, `code`, `canonical_label`, `aliases`,
-`is_active`. Unique on (`admission_system_id`, `code`).
+`is_active`, `needs_verification` (default true), `source_document_id`
+(nullable), `source_page` (nullable). Unique on (`admission_system_id`, `code`).
+
+**Rule.** Same provenance and confirmation rule as `category_codes`. No TNEA
+quota codes are seeded: the official TNEA documents contain no quota code
+list, so the table stays empty for TNEA until a verified document provides
+one.
 
 ### `college_aliases`
 
@@ -353,7 +365,9 @@ Indexed on (`college_id`, `academic_year`, `fee_type`).
 `raw_row`, `content_hash`, `is_synthetic`.
 
 **Note.** Rules stay `pending_review` until the owner confirms the official
-notification.
+notification. There is deliberately no separate `needs_verification` column:
+`verification_status = pending_review` is the stored form of "needs
+verification", and an approved rule is the confirmed one.
 
 ### `counselling_rounds`
 
@@ -490,6 +504,10 @@ check constraints.
 `verification_action` enum and makes `admin_audit_logs.actor_id` nullable. Its
 downgrade restores `NOT NULL` only when no audit row lacks an actor, and it
 leaves the enum value in place because PostgreSQL cannot remove one safely.
+`0004_tnea_groundwork_columns` adds `needs_verification` (NOT NULL, default
+true), `source_document_id` (nullable FK to `source_documents`,
+`ON DELETE RESTRICT`) and `source_page` to `category_codes` and `quota_codes`;
+its downgrade drops the foreign key and the three columns from both tables.
 
 ```powershell
 # from apps/api, with DATABASE_URL pointing at the target database

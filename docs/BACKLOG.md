@@ -56,3 +56,15 @@ regenerated, and permission-failure tests.
   `opening_value` with `closing_value`: whether opening should be better or worse
   depends on the metric type (ranks are lower-is-better, marks higher-is-better), so
   the check waits for per-metric rules.
+- **Admin UI to flag/confirm needs_verification rules (Phase 6)** - seeded category,
+  quota and rule rows stay `needs_verification`/`pending_review` until an admin
+  confirms them; the review UI does not exist yet.
+- **TNEA quota codes** - no official list found yet, awaiting the owner or a verified
+  document; none are seeded and the table is untouched.
+- **TNEA 2024 Information Brochure** - not available on the official portal (403);
+  the owner must provide it before any 2024 TNEA rules are seeded. No third-party
+  mirror is used.
+- **Special reservation and 7.5% government-school preference** - decide how the
+  special reservation categories (Ex-servicemen, Persons with benchmark
+  disabilities, Eminent sports persons) and the 7.5% government-school preference
+  are represented in category/quota codes.

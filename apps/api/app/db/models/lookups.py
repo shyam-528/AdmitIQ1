@@ -192,6 +192,15 @@ class CategoryCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true"), nullable=False
     )
+    # Codes read from an official document stay flagged until the owner confirms
+    # them; the source columns record where the code and label came from.
+    needs_verification: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("source_documents.id", ondelete="RESTRICT"), nullable=True
+    )
+    source_page: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class QuotaCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -212,6 +221,13 @@ class QuotaCode(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default=text("true"), nullable=False
     )
+    needs_verification: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False
+    )
+    source_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("source_documents.id", ondelete="RESTRICT"), nullable=True
+    )
+    source_page: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class CollegeAlias(UUIDPrimaryKeyMixin, Base):

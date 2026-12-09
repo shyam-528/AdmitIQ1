@@ -38,3 +38,23 @@
 - Saved colleges, saved predictions and tracker APIs: deferred to before Phase 7
   (see `docs/BACKLOG.md`).
 
+# Phase 3 rule-sourcing settled choices (TNEA groundwork)
+
+- Official rules are stored as versioned `eligibility_rules` rows with
+  `source_document_id`, `source_page` and `verification_status = pending_review`.
+  They stay pending until the owner confirms the official notification; there is
+  no separate `needs_verification` column because `pending_review` is that state.
+- Calculators stay pure: rules are passed in as plain data (the JSONB
+  `rule_value`), never fetched from the database or the network inside the
+  calculator.
+- Category and counselling-round codes seeded from official documents stay
+  `needs_verification`/`pending_review` until confirmed.
+- Only documents published by `tneaonline.org` are used. The 2024 Information
+  Brochure is not available there, so only the 2025 and 2026 cutoff-formula
+  rules are seeded - never from memory or a third-party mirror.
+- No TNEA quota codes are seeded: the official documents contain no quota code
+  list, so the table is left untouched.
+- `category_codes` and `quota_codes` carry provenance (`source_document_id`,
+  `source_page`) and a `needs_verification` flag; raw labels stay in `aliases`
+  and the official reservation percentage is recorded in `description`.
+
