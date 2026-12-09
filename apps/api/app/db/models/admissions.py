@@ -276,6 +276,8 @@ class FeeStructure(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMixin
         Boolean, default=False, server_default=text("false"), nullable=False
     )
 
+    source_document: Mapped[SourceDocument] = relationship(lazy="joined")
+
 
 class EligibilityRule(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMixin, Base):
     """A versioned eligibility rule from an official notification."""
@@ -321,6 +323,8 @@ class EligibilityRule(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMi
         Boolean, default=False, server_default=text("false"), nullable=False
     )
 
+    source_document: Mapped[SourceDocument] = relationship(lazy="joined")
+
 
 class CounsellingRound(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampMixin, Base):
     """A counselling round with its dates, versioned when official dates change.
@@ -361,3 +365,5 @@ class CounsellingRound(UUIDPrimaryKeyMixin, VerificationColumnsMixin, TimestampM
     is_synthetic: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false"), nullable=False
     )
+
+    source_document: Mapped[SourceDocument] = relationship(lazy="joined")

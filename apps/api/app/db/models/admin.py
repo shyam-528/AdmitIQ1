@@ -36,8 +36,8 @@ class AdminAuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         Index("ix_admin_audit_logs_entity", "entity_type", "entity_id"),
     )
 
-    actor_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     action: Mapped[str] = mapped_column(String(128), nullable=False)
     entity_type: Mapped[str | None] = mapped_column(String(64), nullable=True)

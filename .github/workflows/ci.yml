@@ -16,6 +16,22 @@ jobs:
     defaults:
       run:
         working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: admitiq
+          POSTGRES_PASSWORD: admitiq
+          POSTGRES_DB: admitiq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U admitiq -d admitiq_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://admitiq:admitiq@localhost:5432/admitiq_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,6 +41,10 @@ jobs:
           cache-dependency-path: apps/api/pyproject.toml
       - name: Install dependencies
         run: pip install -e ".[dev]"
+      - name: Check the generated OpenAPI contract is current
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code -- ../../docs/api/openapi.generated.yaml
       - name: Lint
         run: ruff check .
       - name: Format check
@@ -53,6 +73,10 @@ jobs:
           cache-dependency-path: apps/web/pnpm-lock.yaml
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Check the generated API client is current
+        run: |
+          pnpm generate:api
+          git diff --exit-code -- lib/api/generated.ts
       - name: Lint
         run: pnpm lint
       - name: Format check

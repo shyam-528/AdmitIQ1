@@ -5,11 +5,8 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import create_app
 from app.schemas.pathway import FieldInputType, PathwayDefinition
 from app.services.pathways import get_pathway, list_pathways
-
-client = TestClient(create_app())
 
 PATHWAY_IDS = ["jee", "neet", "srm", "tnea", "vit"]
 
@@ -74,8 +71,8 @@ EXPECTED_FIELDS: dict[str, set[str]] = {
 }
 
 
-def test_list_pathways_returns_all_five() -> None:
-    response = client.get("/api/v1/pathways")
+def test_list_pathways_returns_all_five(public_client: TestClient) -> None:
+    response = public_client.get("/api/v1/pathways")
     assert response.status_code == 200
     payload = response.json()
     assert [item["id"] for item in payload] == PATHWAY_IDS
@@ -88,8 +85,10 @@ def test_pathway_order_is_stable() -> None:
 
 
 @pytest.mark.parametrize("pathway_id", PATHWAY_IDS)
-def test_form_schema_validates_against_the_pydantic_model(pathway_id: str) -> None:
-    response = client.get(f"/api/v1/pathways/{pathway_id}/form-schema")
+def test_form_schema_validates_against_the_pydantic_model(
+    pathway_id: str, public_client: TestClient
+) -> None:
+    response = public_client.get(f"/api/v1/pathways/{pathway_id}/form-schema")
     assert response.status_code == 200
     definition = PathwayDefinition.model_validate(response.json())
     assert definition.id == pathway_id
@@ -113,8 +112,8 @@ def test_select_fields_have_options_or_guidance(pathway_id: str) -> None:
             assert field.options or field.help_text, field.id
 
 
-def test_unknown_pathway_returns_problem_details() -> None:
-    response = client.get("/api/v1/pathways/does-not-exist/form-schema")
+def test_unknown_pathway_returns_problem_details(public_client: TestClient) -> None:
+    response = public_client.get("/api/v1/pathways/does-not-exist/form-schema")
     assert response.status_code == 404
     assert response.headers["content-type"] == "application/problem+json"
     body = response.json()

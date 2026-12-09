@@ -133,6 +133,7 @@ class VerificationAction(StrEnum):
     AUTO_VERIFY = "auto_verify"
     SUPERSEDE = "supersede"
     FLAG_CONFLICT = "flag_conflict"
+    IMPORT = "import"
 
 
 class ConflictStatus(StrEnum):

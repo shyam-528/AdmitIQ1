@@ -20,6 +20,17 @@ regenerated, and permission-failure tests.
 
 ## Other known gaps
 
+- **Compare endpoint** - comparing up to four colleges (fees, courses, location,
+  facilities, placements, requirements) is in the product brief but not in the Phase 2
+  file. Deferred until the frontend comparison screen exists.
+- **Domain-suffix matching for the source registry** - the importer matches the exact
+  hostname against `data_sources.domain`. Matching subdomains of a registered domain
+  (for example `counselling.example.ac.in` for `example.ac.in`) needs an owner-approved
+  canonicalisation policy first, so lookalike domains are not trusted.
+- Admission-record importer uploads are not archived yet: the import records a
+  `source_documents` row (URL, SHA-256, MIME type, size) but does not write the uploaded
+  CSV/XLSX to storage, so the raw file cannot be re-read later. Archive uploads once the
+  raw-document storage step lands.
 - `docs/REQUIREMENTS.md` holds only the owner's short decisions list; `AGENTS.md` +
   phase files remain authoritative for scope (see `docs/adr/0001-requirements-source.md`).
 - `make` is unavailable on the Windows dev machine; PowerShell equivalents are in the
@@ -37,3 +48,11 @@ regenerated, and permission-failure tests.
   accepts a rank or a score discriminator (flagged `needs_verification`), but score
   answers cannot be compared until the official score metric is sourced and added to
   the `metric_type` enum with a migration.
+- **`app/db` global engine settings** - `app/db/session.py` builds its engine from the
+  process-wide cached `get_settings()`, not from the `Settings` an app instance was
+  created with. Tests override `get_db`, so this only matters for multi-app processes;
+  revisit when a second app instance or a worker with different settings lands.
+- **Cross-field admission-record checks** - the importer deliberately does not compare
+  `opening_value` with `closing_value`: whether opening should be better or worse
+  depends on the metric type (ranks are lower-is-better, marks higher-is-better), so
+  the check waits for per-metric rules.

@@ -41,8 +41,12 @@ migrate:
 revision:
 	$(COMPOSE) run --rm api alembic revision --autogenerate -m "$(m)"
 
+# Tests run inside the api container, where Postgres is the compose service
+# "postgres:5432" - not localhost:55432, which is only the host-published port.
+# POSTGRES_* come from the api service's env_file (.env); host-based pytest runs
+# keep using TEST_DATABASE_URL on localhost:55432.
 test:
-	$(COMPOSE) run --rm --no-deps api pytest
+	$(COMPOSE) run --rm --no-deps api sh -c 'TEST_DATABASE_URL="postgresql+psycopg://$${POSTGRES_USER:-admitiq}:$${POSTGRES_PASSWORD:-admitiq-local-dev}@postgres:5432/$${POSTGRES_DB:-admitiq}_test" pytest'
 
 lint:
 	$(COMPOSE) run --rm --no-deps api ruff check .

@@ -131,3 +131,70 @@ Repository scaffold, Docker Compose, full database schema and migrations, pathwa
 configuration schema and form definitions, a draft OpenAPI contract, architecture and
 data dictionary docs, journeys and wireframes. No admission logic, no research
 pipeline and no UI beyond a design-token shell.
+
+## Phase 2: core backend
+
+### Authentication and verification flow
+
+Supabase Auth issues access tokens; no other identity provider is used. On a
+protected request the API:
+
+1. reads `Authorization: Bearer <token>` (other schemes are rejected with 401);
+2. verifies the signature with PyJWT using **pinned algorithms** - RS256/ES256
+   against the project JWKS in production (cached for `AUTH_JWKS_CACHE_SECONDS`),
+   HS256 with `SUPABASE_JWT_SECRET` in development/test only;
+3. checks `aud`, `iss` and `exp`;
+4. finds or creates the `users` row for the token `sub` and touches `last_seen_at`;
+5. reads the role from that row (`student`, `admin`, `reviewer`) - token claims can
+   never grant admin rights.
+
+Guest mode needs no account: public routes never require a token. `GET /api/v1/me`
+and the `/api/v1/admin` route group require one, and admin mutations additionally
+require the `admin` role (reviewers can read and work the review queue). Production
+settings refuse to start with an HS256 secret or a weak `SECRET_KEY`.
+
+### Rate limiting
+
+Fixed-window counters per request, backed by Redis with an in-memory fallback when
+Redis is unreachable (`app/core/rate_limit.py`). Buckets: 60/min public, 10/min
+unauthenticated attempts on protected paths, 120/min authenticated, 300/min admin -
+all configurable. Keys use the verified token subject when present, otherwise the
+client IP (a trusted proxy must forward the real address in deployments). Responses
+carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; a blocked
+request returns a 429 problem with `Retry-After`.
+
+### Public data visibility
+
+Public routers only return `auto_verified`/`approved` sourced rows and never call a
+crawler. A settings-aware helper (`app/services/visibility.py`) additionally hides
+`is_synthetic` fixtures on every public read when `ENV=production`; development and
+test keep them, and admin routers never apply the filter. College detail hides
+inactive courses by default (`include_inactive=true` opts in), while the admin view
+shows everything.
+
+### Admission-record importer
+
+`POST /api/v1/admin/imports/admission-records` accepts a CSV or XLSX upload (5 MB,
+5000 rows) from an admin. Every row needs a source URL, source type and year, and the
+file needs the documented columns. Rows are validated independently: a bad row is
+reported while the rest continues. The source tier/type comes from the
+`data_sources` registry (the uploaded file cannot claim it). Inserted records are
+always `pending_review` with `extraction_method=manual`, keep the original row in
+`raw_row`, and get one `import` entry in `verification_logs`. Exact duplicates are
+skipped; the same natural key with different values opens a `data_conflicts` row.
+`dry_run=true` validates and reports without writing.
+
+### Generated OpenAPI contract
+
+`docs/api/openapi.yaml` is the hand-written, forward-looking draft. The actual
+contract is generated from the running app definition:
+
+```powershell
+cd apps/api
+.\.venv\Scripts\python.exe scripts\export_openapi.py   # writes docs/api/openapi.generated.yaml
+```
+
+The script needs no database, Redis or Supabase configuration. CI regenerates the
+file and fails on any diff, so endpoint changes must update the committed contract.
+The TypeScript client for `apps/web` is generated from the same contract.
+

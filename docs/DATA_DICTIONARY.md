@@ -101,7 +101,7 @@ LLM-extracted rows always start as `pending_review`.
 | `source_document_status` | `pending`, `fetched`, `failed`, `needs_ocr`, `skipped` | `source_documents` |
 | `research_job_status` | `queued`, `running`, `succeeded`, `failed`, `cancelled` | `research_jobs` |
 | `research_stage` | `discover`, `fetch`, `extract`, `normalise`, `validate`, `verify`, `review`, `publish` | `research_jobs` |
-| `verification_action` | `approve`, `reject`, `edit_and_approve`, `auto_verify`, `supersede`, `flag_conflict` | `verification_logs` |
+| `verification_action` | `approve`, `reject`, `edit_and_approve`, `auto_verify`, `supersede`, `flag_conflict`, `import` | `verification_logs` |
 | `conflict_status` | `open`, `resolved`, `ignored` | `data_conflicts` |
 | `data_gap_status` | `open`, `queued`, `resolved`, `ignored` | `data_gaps` |
 | `tracker_item_status` | `upcoming`, `in_progress`, `completed`, `missed` | `tracker_items` |
@@ -464,10 +464,17 @@ differ (`records_differ` check).
 
 **Purpose.** Append-only audit of admin actions.
 
-**Key columns.** `actor_id` (required), `action`, `entity_type`, `entity_id`,
-`summary`, `before_state` (JSONB), `after_state` (JSONB), `request_id`.
+**Key columns.** `actor_id` (nullable: CLI or system actions, such as a role
+change run from the command line, have no authenticated actor but are still
+audited), `action`, `entity_type`, `entity_id`, `summary`, `before_state`
+(JSONB), `after_state` (JSONB), `request_id`.
 
-**Relationships.** Belongs to a user; indexed by actor/time and entity.
+**Relationships.** Optionally belongs to a user; indexed by actor/time and
+entity.
+
+**Note.** The `import` action in `verification_logs` is written once per row
+imported by the CSV/XLSX admission-record importer; imported rows are always
+`pending_review`.
 
 ## Migration
 
@@ -479,6 +486,10 @@ constraint, makes `campuses.facilities` nullable, removes the
 `admission_records.raw_row` default, recreates the student/user foreign key
 with `ON DELETE CASCADE` and adds the `data_conflicts` and `research_jobs`
 check constraints.
+`0003_import_action_and_nullable_audit_actor` adds the `import` value to the
+`verification_action` enum and makes `admin_audit_logs.actor_id` nullable. Its
+downgrade restores `NOT NULL` only when no audit row lacks an actor, and it
+leaves the enum value in place because PostgreSQL cannot remove one safely.
 
 ```powershell
 # from apps/api, with DATABASE_URL pointing at the target database

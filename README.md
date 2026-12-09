@@ -12,10 +12,14 @@ settled choices in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Status
 
-Phase 1 - product foundation. This repository currently contains the backend
-skeleton (health endpoints only), the database schema and migrations, the
-Compose stack, developer tooling, and a Next.js App Router shell (design tokens
-only) in `apps/web`.
+Phase 2 - core backend. The API now has configuration, structured logging,
+request IDs, problem-details errors, rate limiting, Supabase JWT auth with
+role-guarded admin routes, CRUD/search for colleges, campuses, courses, fees,
+eligibility rules and counselling rounds, admin audit logging, and a CSV/XLSX
+admission-record importer. The OpenAPI contract is generated into
+`docs/api/openapi.generated.yaml`. The web app in `apps/web` is still the Phase 1
+App Router shell (design tokens) plus the generated TypeScript API client in
+`lib/api`; no student UI has been built yet.
 
 ## Prerequisites
 
@@ -66,23 +70,66 @@ The API is then available at <http://localhost:8000> (`/health`,
 | `make api-shell` | `docker compose exec api bash` |
 | `make migrate` | `docker compose run --rm api alembic upgrade head` |
 | `make revision m="..."` | `docker compose run --rm api alembic revision --autogenerate -m "..."` |
-| `make test` | `docker compose run --rm --no-deps api pytest` |
+| `make test` | `docker compose run --rm --no-deps api sh -c 'TEST_DATABASE_URL=postgresql+psycopg://admitiq:admitiq-local-dev@postgres:5432/admitiq_test pytest'` |
 | `make lint` | `docker compose run --rm --no-deps api ruff check .` and `... api ruff format --check .` |
 | `make typecheck` | `docker compose run --rm --no-deps api mypy` |
 | `make format` | `docker compose run --rm --no-deps api ruff format .` |
 
 ### Local API development without Docker
 
+The API tests need PostgreSQL. On this dev machine a local PostgreSQL service
+owns port 5432, so the Compose database is published on host port **55432**
+(`POSTGRES_HOST_PORT=55432` in `.env`; never use 5432 here).
+
 ```powershell
+# Start only the database, then create the test database once
+docker compose up -d postgres
+docker compose exec postgres createdb -U admitiq admitiq_test
+
 cd apps/api
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+
+# The suite reads TEST_DATABASE_URL (default: the Compose DB on port 55432)
+$env:TEST_DATABASE_URL = "postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test"
 pytest
+
+# Lint, format and type checks
+ruff check .
+ruff format --check .
+mypy
+
+# Export the OpenAPI contract (no database, Redis or Supabase needed)
+python scripts\export_openapi.py
+# ...or to a custom path
+python scripts\export_openapi.py ..\..\docs\api\openapi.generated.yaml
+
+# Change a user's role (the first admin is bootstrapped this way); every
+# change is appended to admin_audit_logs.
+python -m app.cli set-role --email admin@example.com --role admin
+```
+
+The bash equivalents (macOS/Linux):
+
+```bash
+docker compose up -d postgres
+docker compose exec postgres createdb -U admitiq admitiq_test   # once
+cd apps/api
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+export TEST_DATABASE_URL=postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test
+pytest
+python scripts/export_openapi.py
 ```
 
 Note that `.env`'s `DATABASE_URL` uses the `postgres` compose hostname; switch it
-to `localhost` when running the API directly against the Compose database.
+to `localhost` (and the mapped port) when running the API directly against the
+Compose database.
+
+CI regenerates the OpenAPI file and fails when the committed
+`docs/api/openapi.generated.yaml` is stale; run the export after changing any
+endpoint, schema or query parameter.
 
 ## Repository layout
 
