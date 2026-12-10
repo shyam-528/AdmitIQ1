@@ -60,6 +60,52 @@
   `source_page`) and a `needs_verification` flag; raw labels stay in `aliases`
   and the official reservation percentage is recorded in `description`.
 
+# Phase 3 rule-sourcing settled choices (JoSAA groundwork)
+
+- `JOSAA` is the admission system ("Joint Seat Allocation Authority") with one
+  `JEE` examination ("JEE (Main and Advanced)"); CSAB is deferred to its own
+  system once its rules are sourced.
+- `josaa.nic.in` is the tier-1 official authority source (crawl allowed,
+  static fetch). The 2026 Business Rules PDF is archived privately under
+  `var/storage/josaa/2026/<sha256 prefix>/` and registered as one
+  `source_documents` row with its SHA-256.
+- JoSAA `category_codes` are the ten Program-Sections printed in Clause 9
+  (`OPEN` is the open seat category) and `quota_codes` are `AI`, `HS` and
+  `OS`. All stay `needs_verification` until the owner confirms them.
+- JoSAA rules keep the same contract as TNEA: versioned
+  `eligibility_rules` rows, `pending_review`, `manual` extraction, with the
+  PDF page and printed page recorded in `source_page`.
+
+# Phase 4 settled choices (NEET UG: MCC and Tamil Nadu)
+
+See `docs/adr/0005-phase-4-medical-systems-ranks-and-derivation.md`.
+
+- MCC and Tamil Nadu are separate `admission_systems`; each state authority will
+  be its own system too. Comparators never cross systems.
+- Fetch from `tnmedicalselection.net`; `tnmedicalselection.org` is recorded as
+  the address printed in the prospectus but is not used for fetching.
+- Tamil Nadu matching: prefer the state General Rank (new optional input);
+  7.5% students enter their 7.5% rank separately; marks-only falls back to
+  `T.MARK` as a separate metric, never "Likely", with an exam-difficulty
+  warning. NEET AIR is never used for Tamil Nadu matching, and an AIR is never
+  compared with a state rank or a 7.5% rank.
+- Privacy: candidate names and application numbers are never stored, including
+  in raw JSONB; candidates are followed by rank within the same year and rank
+  list. Source PDFs stay private and are never committed.
+- Closing ranks are derived from allotment lists, and only when all rounds for
+  a year are present; otherwise an incomplete round snapshot is stored and
+  never banded. The round of the 12.10.2026 list is confirmed from the schedule,
+  never guessed. Vacated seats that are not re-allotted are flagged.
+- MCC: structure only until official files are uploaded; results show
+  "data not available".
+- Optional PwD, gender and 7.5% Government School fields stay
+  `needs_verification`; when not given, those seats are excluded with a notice.
+  Minority and NRI seats are "not supported yet".
+- Bond/service conditions are versioned `eligibility_rules` with source and
+  page, not a new table.
+- Years 2024-2026; missing years and rounds are reported as gaps.
+- Golden data stays synthetic until the owner's hand-checked rows arrive.
+
 # Phase 3 prediction choices (TNEA)
 
 See `docs/adr/0004-phase-3-banding-and-comparators.md`.

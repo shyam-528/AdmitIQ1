@@ -83,3 +83,18 @@ regenerated, and permission-failure tests.
   tentative allotment, confirmation, provisional allotment, upward movement,
   joining). Fill them once the owner confirms which range a round means, or
   model the sub-events separately.
+- **JoSAA 2024/2025 business rules** - only the 2026 Business Rules are seeded
+  (rules, categories, quotas). Archived 2024/2025 rules are not seeded yet;
+  fetch them from the official portal when they are needed for historic
+  rounds/categories.
+- **CSAB** - deliberately not created yet: JoSAA's business rules defer CSAB
+  special rounds, NEUT and supernumerary counselling to `csab.nic.in`. Model
+  CSAB as its own admission system once its official rules are sourced.
+- **PwD and gender inputs** - the JoSAA seat categories include PwD variants
+  (OPEN-PwD, GEN-EWS-PwD, OBC-NCL-PwD, SC-PwD, ST-PwD) and seat allocation
+  uses Gender-Neutral/Female-Only pools, but the student form collects neither
+  a PwD flag nor gender, so those categories cannot be matched yet.
+- **JoSAA rank comparability across years** - the 2026 Business Rules define no
+  rank-list normalisation: JEE ranks are year-specific and must not be
+  compared across years without an official conversion rule. Until one is
+  sourced, cross-year JoSAA comparisons stay flagged not comparable.

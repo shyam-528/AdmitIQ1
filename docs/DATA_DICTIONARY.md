@@ -272,6 +272,11 @@ School 7.5% reservation, Academic), `VOCATIONAL` and `GOVT_VOCATIONAL`. The
 `aliases`; no label is paraphrased. They stay unconfirmed until the owner
 approves them.
 
+For JoSAA the quotas are `AI` (All India), `HS` (Home State) and `OS` (Other
+State), seeded `needs_verification` from Clauses 11-13 of the 2026 Business
+Rules; its ten Program-Sections are the `category_codes` (`OPEN` is the open
+seat category).
+
 ### `college_aliases`
 
 **Purpose.** Raw college name seen in a source, mapped to the canonical college.
