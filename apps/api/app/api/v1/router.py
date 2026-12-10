@@ -11,6 +11,7 @@ from app.api.v1 import (
     fees,
     me,
     pathways,
+    predictions,
 )
 from app.api.v1.admin.router import router as admin_router
 
@@ -23,6 +24,7 @@ api_router.include_router(courses.router)
 api_router.include_router(fees.router)
 api_router.include_router(eligibility_rules.router)
 api_router.include_router(counselling_events.router)
+api_router.include_router(predictions.router)
 api_router.include_router(admin_router)
 
 

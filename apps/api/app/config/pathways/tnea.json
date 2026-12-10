@@ -18,8 +18,9 @@
       "input_type": "number",
       "required": true,
       "min": 0,
+      "max": 100,
       "unit": "marks",
-      "help_text": "Your Mathematics mark from the 12th standard examination."
+      "help_text": "Your Mathematics mark from the 12th standard examination, out of 100."
     },
     {
       "id": "physics_marks",
@@ -27,8 +28,9 @@
       "input_type": "number",
       "required": true,
       "min": 0,
+      "max": 100,
       "unit": "marks",
-      "help_text": "Your Physics mark from the 12th standard examination."
+      "help_text": "Your Physics mark from the 12th standard examination, out of 100."
     },
     {
       "id": "chemistry_marks",
@@ -36,8 +38,9 @@
       "input_type": "number",
       "required": true,
       "min": 0,
+      "max": 100,
       "unit": "marks",
-      "help_text": "Your Chemistry mark from the 12th standard examination."
+      "help_text": "Your Chemistry mark from the 12th standard examination, out of 100."
     },
     {
       "id": "board",
@@ -51,6 +54,8 @@
       "label": "Exam year",
       "input_type": "number",
       "required": true,
+      "min": 2020,
+      "max": 2030,
       "unit": "year",
       "help_text": "The year you completed the 12th standard examination. Accepted years follow the official TNEA notification.",
       "needs_verification": true

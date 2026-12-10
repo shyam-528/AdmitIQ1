@@ -986,6 +986,103 @@ paths:
               description: Seconds to wait before retrying (sent with a 429).
               schema:
                 type: integer
+  /api/v1/predictions:
+    post:
+      tags:
+      - predictions
+      summary: Compute a ranked TNEA shortlist
+      description: 'Compute Likely/Possible/Ambitious bands for a TNEA student.
+
+
+        Guest requests are allowed (no bearer token required). Only the TNEA
+
+        pathway is supported in Phase 3; other pathway ids return a
+
+        ``not-supported-yet`` problem. Every comparison uses verified records only
+
+        and the response discloses the year, category, quota, round, metric type
+
+        and source behind each one.'
+      operationId: create_prediction_api_v1_predictions_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PredictionRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictionResponse'
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Request failed.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
   /api/v1/admin/colleges:
     get:
       tags:
@@ -6568,6 +6665,16 @@ paths:
                 type: integer
 components:
   schemas:
+    Band:
+      type: string
+      enum:
+      - likely
+      - possible
+      - ambitious
+      - not_enough_data
+      - hidden
+      title: Band
+      description: The recommendation band for one comparable course.
     Body_import_admission_records_api_v1_admin_imports_admission_records_post:
       properties:
         file:
@@ -7653,6 +7760,37 @@ components:
       - action
       title: DecisionRequest
       description: Approve or reject one sourced row.
+    EligibilityInfo:
+      properties:
+        eligible:
+          type: boolean
+          title: Eligible
+        reason:
+          type: string
+          title: Reason
+        required_minimum:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Required Minimum
+        pcm_average:
+          type: string
+          title: Pcm Average
+          description: Decimal value. JSON represents it as a string to preserve exact
+            precision (JavaScript numbers are IEEE-754 floats).
+        requires_tamil_nadu_native:
+          type: boolean
+          title: Requires Tamil Nadu Native
+      type: object
+      required:
+      - eligible
+      - reason
+      - pcm_average
+      - requires_tamil_nadu_native
+      title: EligibilityInfo
+      description: The minimum-eligibility outcome for the student and category.
     EligibilityRuleAdminRead:
       properties:
         source_url:
@@ -8227,6 +8365,32 @@ components:
       - source_document_id
       title: FeeCreate
       description: A new sourced fee row; it is always created as ``pending_review``.
+    FeeInfo:
+      properties:
+        amount:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Amount
+        currency:
+          type: string
+          title: Currency
+          default: INR
+        academic_year:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Academic Year
+        note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Note
+      type: object
+      title: FeeInfo
+      description: The latest verified tuition fee for a result, if one exists.
     FeePublicRead:
       properties:
         source_url:
@@ -8503,6 +8667,13 @@ components:
       - errors
       title: ImportReport
       description: Outcome of one admission-record import attempt.
+    MarginUnit:
+      type: string
+      enum:
+      - points
+      - percent
+      title: MarginUnit
+      description: The unit a comparison margin is expressed in.
     MeResponse:
       properties:
         id:
@@ -8529,6 +8700,20 @@ components:
       - display_name
       title: MeResponse
       description: Public view of the signed-in account.
+    NormalisationInfo:
+      properties:
+        method:
+          type: string
+          title: Method
+        details:
+          additionalProperties: true
+          type: object
+          title: Details
+      type: object
+      required:
+      - method
+      title: NormalisationInfo
+      description: The stored board-normalisation rule, shown verbatim for transparency.
     PathwayDefinition:
       properties:
         id:
@@ -8703,6 +8888,376 @@ components:
       - last_verified_at
       title: PlacementStatisticsRead
       description: A placement figure as published by the institution.
+    PredictionCampusSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        address_line:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Address Line
+        hostel_available:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Hostel Available
+        facilities:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Facilities
+      type: object
+      required:
+      - id
+      - name
+      title: PredictionCampusSummary
+      description: Campus details for one result.
+    PredictionCollegeSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        short_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Short Name
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: State
+        ownership:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ownership
+        accreditation:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Accreditation
+        website:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Website
+      type: object
+      required:
+      - id
+      - name
+      title: PredictionCollegeSummary
+      description: The college behind one result, with the campus location when known.
+    PredictionCourseSummary:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        degree:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Degree
+        branch:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Branch
+        campus_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Campus Id
+        duration_years:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Duration Years
+      type: object
+      required:
+      - id
+      - name
+      title: PredictionCourseSummary
+      description: Course details for one result.
+    PredictionRequest:
+      properties:
+        pathway_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Pathway Id
+          description: Pathway id, e.g. tnea.
+        answers:
+          additionalProperties: true
+          type: object
+          title: Answers
+          description: Student input keyed by PathwayField.id, validated per pathway.
+      additionalProperties: false
+      type: object
+      required:
+      - pathway_id
+      - answers
+      title: PredictionRequest
+      description: 'One prediction request: a pathway id and its raw form answers.'
+    PredictionResponse:
+      properties:
+        methodology_version:
+          type: string
+          title: Methodology Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        disclaimer:
+          type: string
+          title: Disclaimer
+        cutoff:
+          type: string
+          title: Cutoff
+          description: Decimal value. JSON represents it as a string to preserve exact
+            precision (JavaScript numbers are IEEE-754 floats).
+        cutoff_display:
+          type: string
+          title: Cutoff Display
+          description: 'The cutoff rendered with the published aggregate''s decimals.
+            Display only: it never feeds a comparison, and rounding is unconfirmed.'
+        rounding_confirmed:
+          type: boolean
+          title: Rounding Confirmed
+          description: Whether the official cutoff rounding rule is confirmed.
+        results:
+          items:
+            $ref: '#/components/schemas/PredictionResult'
+          type: array
+          title: Results
+        not_enough_data:
+          items:
+            $ref: '#/components/schemas/UnbandedResult'
+          type: array
+          title: Not Enough Data
+        notices:
+          items:
+            type: string
+          type: array
+          title: Notices
+        eligibility:
+          $ref: '#/components/schemas/EligibilityInfo'
+        rule_not_confirmed:
+          type: boolean
+          title: Rule Not Confirmed
+          default: false
+        rule_sources:
+          items:
+            $ref: '#/components/schemas/RuleSourceInfo'
+          type: array
+          title: Rule Sources
+        normalisation:
+          anyOf:
+          - $ref: '#/components/schemas/NormalisationInfo'
+          - type: 'null'
+        methodology_url:
+          type: string
+          title: Methodology Url
+        hidden_count:
+          type: integer
+          title: Hidden Count
+          default: 0
+        coverage_notice:
+          type: 'null'
+          title: Coverage Notice
+          description: Request-time research hook (Phase 5); always null in Phase
+            3.
+      type: object
+      required:
+      - methodology_version
+      - created_at
+      - disclaimer
+      - cutoff
+      - cutoff_display
+      - rounding_confirmed
+      - results
+      - not_enough_data
+      - notices
+      - eligibility
+      - methodology_url
+      title: PredictionResponse
+      description: 'The deterministic shortlist: bands, not-enough-data list and notices.'
+    PredictionResult:
+      properties:
+        college:
+          $ref: '#/components/schemas/PredictionCollegeSummary'
+        course:
+          $ref: '#/components/schemas/PredictionCourseSummary'
+        campus:
+          anyOf:
+          - $ref: '#/components/schemas/PredictionCampusSummary'
+          - type: 'null'
+        quota_code:
+          type: string
+          title: Quota Code
+        category_code:
+          type: string
+          title: Category Code
+        band:
+          $ref: '#/components/schemas/Band'
+        margin:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Margin
+        margin_unit:
+          anyOf:
+          - $ref: '#/components/schemas/MarginUnit'
+          - type: 'null'
+        records_used:
+          items:
+            $ref: '#/components/schemas/RecordUsed'
+          type: array
+          title: Records Used
+        reference_records:
+          items:
+            $ref: '#/components/schemas/RecordUsed'
+          type: array
+          title: Reference Records
+          description: 'Earlier rounds and duplicate final-round rows: reference only.'
+        fee:
+          $ref: '#/components/schemas/FeeInfo'
+        matched_preferences:
+          items:
+            type: string
+          type: array
+          title: Matched Preferences
+        data_quality_flags:
+          items:
+            $ref: '#/components/schemas/QualityFlag'
+          type: array
+          title: Data Quality Flags
+        rule_not_confirmed:
+          type: boolean
+          title: Rule Not Confirmed
+          default: false
+        last_verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Verified At
+      type: object
+      required:
+      - college
+      - course
+      - quota_code
+      - category_code
+      - band
+      - fee
+      title: PredictionResult
+      description: One banded college/course/campus/quota group with its evidence.
+    QualityFlag:
+      type: string
+      enum:
+      - data_conflict
+      - limited_data
+      - volatile_years
+      - fee_not_available
+      - rule_not_confirmed
+      - coverage_gap
+      title: QualityFlag
+      description: Machine-readable data-quality warnings attached to a result.
+    RecordUsed:
+      properties:
+        record_id:
+          type: string
+          format: uuid
+          title: Record Id
+        year:
+          type: integer
+          title: Year
+        round:
+          type: string
+          title: Round
+        quota:
+          type: string
+          title: Quota
+        category:
+          type: string
+          title: Category
+        metric_type:
+          type: string
+          title: Metric Type
+        opening_value:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Opening Value
+        closing_value:
+          type: string
+          title: Closing Value
+          description: Decimal value. JSON represents it as a string to preserve exact
+            precision (JavaScript numbers are IEEE-754 floats).
+        source_url:
+          type: string
+          title: Source Url
+        source_page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Page
+        verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Verified At
+      type: object
+      required:
+      - record_id
+      - year
+      - round
+      - quota
+      - category
+      - metric_type
+      - closing_value
+      - source_url
+      title: RecordUsed
+      description: One verified admission record that fed a comparison.
     RowError:
       properties:
         row:
@@ -8725,6 +9280,99 @@ components:
       - message
       title: RowError
       description: Why one data row was rejected; the other rows still import.
+    RuleSourceInfo:
+      properties:
+        rule_code:
+          type: string
+          title: Rule Code
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Url
+        source_page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Page
+        verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Verified At
+        confirmed:
+          type: boolean
+          title: Confirmed
+      type: object
+      required:
+      - rule_code
+      - confirmed
+      title: RuleSourceInfo
+      description: The official document, page and verification date behind one rule.
+    UnbandedResult:
+      properties:
+        college:
+          $ref: '#/components/schemas/PredictionCollegeSummary'
+        course:
+          $ref: '#/components/schemas/PredictionCourseSummary'
+        campus:
+          anyOf:
+          - $ref: '#/components/schemas/PredictionCampusSummary'
+          - type: 'null'
+        quota_code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Quota Code
+        reason:
+          type: string
+          title: Reason
+        reason_code:
+          type: string
+          title: Reason Code
+        last_verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Verified At
+        metric_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Metric Type
+        years_found:
+          items:
+            type: integer
+          type: array
+          title: Years Found
+        rounds_found:
+          items:
+            type: string
+          type: array
+          title: Rounds Found
+        source_urls:
+          items:
+            type: string
+          type: array
+          title: Source Urls
+      type: object
+      required:
+      - college
+      - course
+      - reason
+      - reason_code
+      title: UnbandedResult
+      description: 'A course that could not be banded, with a fixed reason code and
+        context.
+
+
+        The context fields describe what *was* found (metric, years, rounds,
+
+        sources) so "not enough data" is actionable instead of empty. They stay
+
+        empty when no admission record exists at all.'
     UserRole:
       type: string
       enum:

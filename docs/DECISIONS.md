@@ -58,3 +58,18 @@
   `source_page`) and a `needs_verification` flag; raw labels stay in `aliases`
   and the official reservation percentage is recorded in `description`.
 
+# Phase 3 prediction choices (TNEA)
+
+See `docs/adr/0004-phase-3-banding-and-comparators.md`.
+
+- Banding thresholds are provisional (`2026.1-provisional`) and calibrated in
+  Phase 8; they are versioned configuration, never code constants.
+- Final-round selection: the highest *verified* counselling round per year,
+  matched to records by `counselling_round_id` when present and by round code
+  otherwise. Pending/rejected/superseded rounds never define the comparator.
+- Quota grouping: quota is an allocation stream used for grouping only; groups
+  are never merged, and the TNEA quota code list awaits owner approval.
+- Rounding: the official rounding rule is unconfirmed, so `rounding_confirmed`
+  is false and `rule_not_confirmed` stays true; the displayed cutoff uses the
+  published three decimals for display only.
+

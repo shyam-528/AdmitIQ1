@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
+from annotated_types import Ge, Le
 from fastapi.testclient import TestClient
 
 from app.schemas.pathway import FieldInputType, PathwayDefinition
+from app.schemas.predictions import TneaAnswers
 from app.services.pathways import get_pathway, list_pathways
 
 PATHWAY_IDS = ["jee", "neet", "srm", "tnea", "vit"]
@@ -110,6 +114,41 @@ def test_select_fields_have_options_or_guidance(pathway_id: str) -> None:
     for field in definition.fields:
         if field.input_type in (FieldInputType.SELECT, FieldInputType.MULTISELECT):
             assert field.options or field.help_text, field.id
+
+
+def test_tnea_schema_fields_match_the_pathway_definition() -> None:
+    definition = get_pathway("tnea")
+    assert definition is not None
+
+    schema_fields = TneaAnswers.model_fields
+    assert {field.id for field in definition.fields} == set(schema_fields)
+    for field in definition.fields:
+        assert schema_fields[field.id].is_required() is field.required, field.id
+
+
+def _schema_bounds(field_id: str) -> tuple[Decimal | None, Decimal | None]:
+    """The ge/le constraints Pydantic recorded for one TneaAnswers field."""
+    metadata = TneaAnswers.model_fields[field_id].metadata
+    lower = next((Decimal(str(item.ge)) for item in metadata if isinstance(item, Ge)), None)
+    upper = next((Decimal(str(item.le)) for item in metadata if isinstance(item, Le)), None)
+    return lower, upper
+
+
+def test_tnea_pathway_bounds_match_the_schema_bounds() -> None:
+    definition = get_pathway("tnea")
+    assert definition is not None
+
+    for field in definition.fields:
+        lower, upper = _schema_bounds(field.id)
+        if field.min is not None:
+            assert lower == Decimal(str(field.min)), field.id
+        if field.max is not None:
+            assert upper == Decimal(str(field.max)), field.id
+    # The three subject marks are capped at 100 in both definitions.
+    for field_id in ("maths_marks", "physics_marks", "chemistry_marks"):
+        field = next(item for item in definition.fields if item.id == field_id)
+        assert (field.min, field.max) == (0, 100), field_id
+        assert _schema_bounds(field_id) == (Decimal(0), Decimal(100)), field_id
 
 
 def test_unknown_pathway_returns_problem_details(public_client: TestClient) -> None:

@@ -217,6 +217,32 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/predictions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Compute a ranked TNEA shortlist
+     * @description Compute Likely/Possible/Ambitious bands for a TNEA student.
+     *
+     *     Guest requests are allowed (no bearer token required). Only the TNEA
+     *     pathway is supported in Phase 3; other pathway ids return a
+     *     ``not-supported-yet`` problem. Every comparison uses verified records only
+     *     and the response discloses the year, category, quota, round, metric type
+     *     and source behind each one.
+     */
+    post: operations["create_prediction_api_v1_predictions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/admin/colleges": {
     parameters: {
       query?: never;
@@ -641,6 +667,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * Band
+     * @description The recommendation band for one comparable course.
+     * @enum {string}
+     */
+    Band: "likely" | "possible" | "ambitious" | "not_enough_data" | "hidden";
     /** Body_import_admission_records_api_v1_admin_imports_admission_records_post */
     Body_import_admission_records_api_v1_admin_imports_admission_records_post: {
       /**
@@ -1155,6 +1187,25 @@ export interface components {
       reason?: string | null;
     };
     /**
+     * EligibilityInfo
+     * @description The minimum-eligibility outcome for the student and category.
+     */
+    EligibilityInfo: {
+      /** Eligible */
+      eligible: boolean;
+      /** Reason */
+      reason: string;
+      /** Required Minimum */
+      required_minimum?: string | null;
+      /**
+       * Pcm Average
+       * @description Decimal value. JSON represents it as a string to preserve exact precision (JavaScript numbers are IEEE-754 floats).
+       */
+      pcm_average: string;
+      /** Requires Tamil Nadu Native */
+      requires_tamil_nadu_native: boolean;
+    };
+    /**
      * EligibilityRuleAdminRead
      * @description Full eligibility rule for the admin dashboard.
      */
@@ -1468,6 +1519,23 @@ export interface components {
       confidence?: number | string | null;
     };
     /**
+     * FeeInfo
+     * @description The latest verified tuition fee for a result, if one exists.
+     */
+    FeeInfo: {
+      /** Amount */
+      amount?: string | null;
+      /**
+       * Currency
+       * @default INR
+       */
+      currency: string;
+      /** Academic Year */
+      academic_year?: number | null;
+      /** Note */
+      note?: string | null;
+    };
+    /**
      * FeePublicRead
      * @description A verified fee row as shown to students.
      */
@@ -1624,6 +1692,12 @@ export interface components {
       errors: components["schemas"]["RowError"][];
     };
     /**
+     * MarginUnit
+     * @description The unit a comparison margin is expressed in.
+     * @enum {string}
+     */
+    MarginUnit: "points" | "percent";
+    /**
      * MeResponse
      * @description Public view of the signed-in account.
      */
@@ -1638,6 +1712,18 @@ export interface components {
       role: components["schemas"]["UserRole"];
       /** Display Name */
       display_name: string | null;
+    };
+    /**
+     * NormalisationInfo
+     * @description The stored board-normalisation rule, shown verbatim for transparency.
+     */
+    NormalisationInfo: {
+      /** Method */
+      method: string;
+      /** Details */
+      details?: {
+        [key: string]: unknown;
+      };
     };
     /**
      * PathwayDefinition
@@ -1741,6 +1827,232 @@ export interface components {
       last_verified_at: string | null;
     };
     /**
+     * PredictionCampusSummary
+     * @description Campus details for one result.
+     */
+    PredictionCampusSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** City */
+      city?: string | null;
+      /** State */
+      state?: string | null;
+      /** Address Line */
+      address_line?: string | null;
+      /** Hostel Available */
+      hostel_available?: boolean | null;
+      /** Facilities */
+      facilities?: string[] | null;
+    };
+    /**
+     * PredictionCollegeSummary
+     * @description The college behind one result, with the campus location when known.
+     */
+    PredictionCollegeSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Short Name */
+      short_name?: string | null;
+      /** City */
+      city?: string | null;
+      /** State */
+      state?: string | null;
+      /** Ownership */
+      ownership?: string | null;
+      /** Accreditation */
+      accreditation?: string | null;
+      /** Website */
+      website?: string | null;
+    };
+    /**
+     * PredictionCourseSummary
+     * @description Course details for one result.
+     */
+    PredictionCourseSummary: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string;
+      /** Degree */
+      degree?: string | null;
+      /** Branch */
+      branch?: string | null;
+      /** Campus Id */
+      campus_id?: string | null;
+      /** Duration Years */
+      duration_years?: string | null;
+    };
+    /**
+     * PredictionRequest
+     * @description One prediction request: a pathway id and its raw form answers.
+     */
+    PredictionRequest: {
+      /**
+       * Pathway Id
+       * @description Pathway id, e.g. tnea.
+       */
+      pathway_id: string;
+      /**
+       * Answers
+       * @description Student input keyed by PathwayField.id, validated per pathway.
+       */
+      answers: {
+        [key: string]: unknown;
+      };
+    };
+    /**
+     * PredictionResponse
+     * @description The deterministic shortlist: bands, not-enough-data list and notices.
+     */
+    PredictionResponse: {
+      /** Methodology Version */
+      methodology_version: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Disclaimer */
+      disclaimer: string;
+      /**
+       * Cutoff
+       * @description Decimal value. JSON represents it as a string to preserve exact precision (JavaScript numbers are IEEE-754 floats).
+       */
+      cutoff: string;
+      /**
+       * Cutoff Display
+       * @description The cutoff rendered with the published aggregate's decimals. Display only: it never feeds a comparison, and rounding is unconfirmed.
+       */
+      cutoff_display: string;
+      /**
+       * Rounding Confirmed
+       * @description Whether the official cutoff rounding rule is confirmed.
+       */
+      rounding_confirmed: boolean;
+      /** Results */
+      results: components["schemas"]["PredictionResult"][];
+      /** Not Enough Data */
+      not_enough_data: components["schemas"]["UnbandedResult"][];
+      /** Notices */
+      notices: string[];
+      eligibility: components["schemas"]["EligibilityInfo"];
+      /**
+       * Rule Not Confirmed
+       * @default false
+       */
+      rule_not_confirmed: boolean;
+      /** Rule Sources */
+      rule_sources?: components["schemas"]["RuleSourceInfo"][];
+      normalisation?: components["schemas"]["NormalisationInfo"] | null;
+      /** Methodology Url */
+      methodology_url: string;
+      /**
+       * Hidden Count
+       * @default 0
+       */
+      hidden_count: number;
+      /**
+       * Coverage Notice
+       * @description Request-time research hook (Phase 5); always null in Phase 3.
+       */
+      coverage_notice?: null;
+    };
+    /**
+     * PredictionResult
+     * @description One banded college/course/campus/quota group with its evidence.
+     */
+    PredictionResult: {
+      college: components["schemas"]["PredictionCollegeSummary"];
+      course: components["schemas"]["PredictionCourseSummary"];
+      campus?: components["schemas"]["PredictionCampusSummary"] | null;
+      /** Quota Code */
+      quota_code: string;
+      /** Category Code */
+      category_code: string;
+      band: components["schemas"]["Band"];
+      /** Margin */
+      margin?: string | null;
+      margin_unit?: components["schemas"]["MarginUnit"] | null;
+      /** Records Used */
+      records_used?: components["schemas"]["RecordUsed"][];
+      /**
+       * Reference Records
+       * @description Earlier rounds and duplicate final-round rows: reference only.
+       */
+      reference_records?: components["schemas"]["RecordUsed"][];
+      fee: components["schemas"]["FeeInfo"];
+      /** Matched Preferences */
+      matched_preferences?: string[];
+      /** Data Quality Flags */
+      data_quality_flags?: components["schemas"]["QualityFlag"][];
+      /**
+       * Rule Not Confirmed
+       * @default false
+       */
+      rule_not_confirmed: boolean;
+      /** Last Verified At */
+      last_verified_at?: string | null;
+    };
+    /**
+     * QualityFlag
+     * @description Machine-readable data-quality warnings attached to a result.
+     * @enum {string}
+     */
+    QualityFlag:
+      | "data_conflict"
+      | "limited_data"
+      | "volatile_years"
+      | "fee_not_available"
+      | "rule_not_confirmed"
+      | "coverage_gap";
+    /**
+     * RecordUsed
+     * @description One verified admission record that fed a comparison.
+     */
+    RecordUsed: {
+      /**
+       * Record Id
+       * Format: uuid
+       */
+      record_id: string;
+      /** Year */
+      year: number;
+      /** Round */
+      round: string;
+      /** Quota */
+      quota: string;
+      /** Category */
+      category: string;
+      /** Metric Type */
+      metric_type: string;
+      /** Opening Value */
+      opening_value?: string | null;
+      /**
+       * Closing Value
+       * @description Decimal value. JSON represents it as a string to preserve exact precision (JavaScript numbers are IEEE-754 floats).
+       */
+      closing_value: string;
+      /** Source Url */
+      source_url: string;
+      /** Source Page */
+      source_page?: string | null;
+      /** Verified At */
+      verified_at?: string | null;
+    };
+    /**
      * RowError
      * @description Why one data row was rejected; the other rows still import.
      */
@@ -1760,6 +2072,51 @@ export interface components {
        * @description Human-readable explanation.
        */
       message: string;
+    };
+    /**
+     * RuleSourceInfo
+     * @description The official document, page and verification date behind one rule.
+     */
+    RuleSourceInfo: {
+      /** Rule Code */
+      rule_code: string;
+      /** Source Url */
+      source_url?: string | null;
+      /** Source Page */
+      source_page?: string | null;
+      /** Verified At */
+      verified_at?: string | null;
+      /** Confirmed */
+      confirmed: boolean;
+    };
+    /**
+     * UnbandedResult
+     * @description A course that could not be banded, with a fixed reason code and context.
+     *
+     *     The context fields describe what *was* found (metric, years, rounds,
+     *     sources) so "not enough data" is actionable instead of empty. They stay
+     *     empty when no admission record exists at all.
+     */
+    UnbandedResult: {
+      college: components["schemas"]["PredictionCollegeSummary"];
+      course: components["schemas"]["PredictionCourseSummary"];
+      campus?: components["schemas"]["PredictionCampusSummary"] | null;
+      /** Quota Code */
+      quota_code?: string | null;
+      /** Reason */
+      reason: string;
+      /** Reason Code */
+      reason_code: string;
+      /** Last Verified At */
+      last_verified_at?: string | null;
+      /** Metric Type */
+      metric_type?: string | null;
+      /** Years Found */
+      years_found?: number[];
+      /** Rounds Found */
+      rounds_found?: string[];
+      /** Source Urls */
+      source_urls?: string[];
     };
     /**
      * UserRole
@@ -2389,6 +2746,81 @@ export interface operations {
         };
         content: {
           "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  create_prediction_api_v1_predictions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PredictionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PredictionResponse"];
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Request failed. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
     };

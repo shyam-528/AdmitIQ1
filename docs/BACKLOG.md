@@ -67,4 +67,18 @@ regenerated, and permission-failure tests.
 - **Special reservation and 7.5% government-school preference** - decide how the
   special reservation categories (Ex-servicemen, Persons with benchmark
   disabilities, Eminent sports persons) and the 7.5% government-school preference
-  are represented in category/quota codes.
+  are represented in category/quota codes. Out of scope for the Phase 3 TNEA
+  prediction API: these categories are rejected with
+  `urn:admitiq:problem:not-supported-yet`; only the seven communal categories are
+  accepted until the rules are sourced.
+- **Non-negative opening/closing values** - `admission_records.opening_value` and
+  `closing_value` have no database check constraint yet. The engine rejects a
+  negative *closing* value at read time (422 `tnea-record-invalid`);
+  `opening_value` is not checked today. A
+  `CHECK (opening_value IS NULL OR opening_value >= 0)` (and the same for
+  closing) needs a migration from the data agent.
+- **Counselling round dates** - `counselling_rounds.starts_at`/`ends_at` stay NULL:
+  each official round table lists several distinct ranges (choice filling,
+  tentative allotment, confirmation, provisional allotment, upward movement,
+  joining). Fill them once the owner confirms which range a round means, or
+  model the sub-events separately.

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "methodology_version": "2026.1-provisional",
+  "system_code": "TNEA",
+  "metric_type": "TNEA_CUTOFF_MARK",
+  "likely_margin": 5.0,
+  "likely_earlier_tolerance": 2.0,
+  "max_earlier_weak_years": 0,
+  "possible_band": 5.0,
+  "ambitious_limit": 15.0,
+  "recency_weights": [1.0, 0.6, 0.3],
+  "volatility_threshold": 10.0,
+  "minimum_years_for_likely": 2
+}
