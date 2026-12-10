@@ -59,8 +59,9 @@ regenerated, and permission-failure tests.
 - **Admin UI to flag/confirm needs_verification rules (Phase 6)** - seeded category,
   quota and rule rows stay `needs_verification`/`pending_review` until an admin
   confirms them; the review UI does not exist yet.
-- **TNEA quota codes** - no official list found yet, awaiting the owner or a verified
-  document; none are seeded and the table is untouched.
+- **TNEA quota codes** - the four allocation streams (GENERAL, GOVT_7_5,
+  VOCATIONAL, GOVT_VOCATIONAL) are now seeded `needs_verification` from the 2026
+  counselling schedule; they await owner confirmation.
 - **TNEA 2024 Information Brochure** - not available on the official portal (403);
   the owner must provide it before any 2024 TNEA rules are seeded. No third-party
   mirror is used.

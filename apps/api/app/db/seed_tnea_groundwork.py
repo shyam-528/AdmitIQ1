@@ -26,8 +26,10 @@ What it does:
 * inserts the seven TNEA communal ``category_codes`` with
   ``needs_verification`` true, sourced from the 2026 brochure;
 * inserts ``counselling_rounds`` (rounds 1-3) for 2024, 2025 and 2026;
-* creates no ``quota_codes``: the documents contain no official TNEA quota
-  code list, so the table is left untouched.
+* inserts the four TNEA allocation-stream ``quota_codes`` (GENERAL, GOVT_7_5,
+  VOCATIONAL, GOVT_VOCATIONAL) with ``needs_verification`` true. Their
+  ``canonical_label`` is the exact table-heading wording printed in the 2026
+  counselling schedule, never a paraphrase.
 
 The script is idempotent: every row is looked up by its natural identity and
 reused, so re-running it changes nothing. Rule content that differs from a
@@ -63,6 +65,7 @@ from app.db.models import (
     DataSource,
     EligibilityRule,
     Examination,
+    QuotaCode,
     SourceDocument,
 )
 from app.db.models.enums import (
@@ -265,6 +268,79 @@ CATEGORIES: tuple[CategorySpec, ...] = (
 CATEGORY_SOURCE_PAGE = "3"
 
 
+@dataclass(frozen=True)
+class QuotaSpec:
+    """One TNEA allocation stream, with its exact official wording."""
+
+    code: str
+    label: str
+    aliases: tuple[str, ...]
+    description: str
+    source_page: str
+
+
+# ``canonical_label`` is copied verbatim from the 2026 counselling schedule
+# (never paraphrased): GENERAL is the heading of the first rank table, and the
+# other three are the rank-table headings on the pages after it. The schedule
+# never prints a collective label for the four streams; GOVT_7_5 and
+# GOVT_VOCATIONAL are the government-school (7.5% reservation) versions of the
+# Academic and Vocational streams.
+QUOTAS: tuple[QuotaSpec, ...] = (
+    QuotaSpec(
+        code="GENERAL",
+        label="GENERAL RANK",
+        aliases=("Academic",),
+        description=(
+            "Allocation stream: general counselling for candidates who studied the "
+            "HSC Academic stream. The schedule calls it 'Academic' in the General "
+            "Counseling list and heads its rank table 'GENERAL RANK'; the brochure "
+            "says 'HSC (Academic: both +1 and +2)'. Source: TNEA 2026 Tentative "
+            "Counselling Schedule, pp.1 and 4."
+        ),
+        source_page="4",
+    ),
+    QuotaSpec(
+        code="GOVT_7_5",
+        label="GOVT GENERAL RANK",
+        aliases=("Govt. School 7.5% Category",),
+        description=(
+            "Allocation stream: counselling for Government School students under the "
+            "7.5% reservation (Academic stream). The schedule calls it 'Govt. School "
+            "7.5% Category' in the General Counseling list and heads its rank table "
+            "'GOVT GENERAL RANK'; the brochure says '7.5% reservation for Government "
+            "School Students'. Source: TNEA 2026 Tentative Counselling Schedule, "
+            "pp.1 and 5."
+        ),
+        source_page="5",
+    ),
+    QuotaSpec(
+        code="VOCATIONAL",
+        label="VOCATIONAL GENERAL RANK",
+        aliases=(),
+        description=(
+            "Allocation stream: general counselling for candidates who studied the "
+            "HSC Vocational stream. The schedule heads its rank table 'VOCATIONAL "
+            "GENERAL RANK' and lists 'Vocational' in the General Counseling list; the "
+            "brochure says 'HSC (Vocational Subject: both +1 and+2)'. Source: TNEA "
+            "2026 Tentative Counselling Schedule, pp.1 and 6."
+        ),
+        source_page="6",
+    ),
+    QuotaSpec(
+        code="GOVT_VOCATIONAL",
+        label="GOVT VOCATIONAL GENERAL RANK",
+        aliases=(),
+        description=(
+            "Allocation stream: counselling for Government School students under the "
+            "7.5% reservation (Vocational stream). The schedule heads its rank table "
+            "'GOVT VOCATIONAL GENERAL RANK'; it has no separate entry in the General "
+            "Counseling list. Source: TNEA 2026 Tentative Counselling Schedule, p.7."
+        ),
+        source_page="7",
+    ),
+)
+
+
 @dataclass
 class SeedSummary:
     """Created versus reused rows for each seeded entity."""
@@ -309,8 +385,8 @@ class SeedSummary:
         if self.eligibility_rules_superseded:
             lines.append(f"  superseded rule versions: {self.eligibility_rules_superseded}")
         lines.append(
-            "  quota_codes: no official TNEA quota code list was found in the documents; "
-            "the table was left untouched."
+            "  quota_codes: the four TNEA allocation streams are seeded "
+            "needs_verification, awaiting owner confirmation."
         )
         return "\n".join(lines)
 
@@ -581,6 +657,41 @@ def _seed_categories(
         summary.category_codes_created += 1
 
 
+def _seed_quotas(
+    session: Session,
+    *,
+    system: AdmissionSystem,
+    schedule: SourceDocument,
+    summary: SeedSummary,
+) -> None:
+    """Create-or-reuse the four TNEA allocation streams; never overwrite a row."""
+    for spec in QUOTAS:
+        quota = session.execute(
+            select(QuotaCode).where(
+                QuotaCode.admission_system_id == system.id,
+                QuotaCode.code == spec.code,
+            )
+        ).scalar_one_or_none()
+        if quota is not None:
+            summary.quota_codes_reused += 1
+            continue
+        session.add(
+            QuotaCode(
+                admission_system_id=system.id,
+                code=spec.code,
+                canonical_label=spec.label,
+                aliases=list(spec.aliases),
+                description=spec.description,
+                is_active=True,
+                needs_verification=True,
+                source_document_id=schedule.id,
+                source_page=spec.source_page,
+            )
+        )
+        session.flush()
+        summary.quota_codes_created += 1
+
+
 def _round_content_hash(*, year: int, round_code: str, source_document_id: uuid.UUID) -> str:
     return _sha256_text(
         _canonical_json(
@@ -674,15 +785,19 @@ def seed_tnea_groundwork(
     _seed_rules(session, system=system, documents=documents, summary=summary)
     _seed_categories(session, system=system, brochure=documents[BROCHURE_2026], summary=summary)
     _seed_rounds(session, system=system, documents=documents, summary=summary)
-    # quota_codes: intentionally untouched - no official TNEA quota code list
-    # exists in these documents.
+    _seed_quotas(
+        session,
+        system=system,
+        schedule=documents[SCHEDULE_DOCUMENTS[2026]],
+        summary=summary,
+    )
     return summary
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.db.seed_tnea_groundwork",
-        description="Seed TNEA systems, sources, rules, categories and rounds.",
+        description="Seed TNEA systems, sources, rules, categories, rounds and quotas.",
     )
     parser.add_argument(
         "--source-dir",

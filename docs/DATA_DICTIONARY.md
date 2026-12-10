@@ -263,10 +263,14 @@ shape as `category_codes`.
 `is_active`, `needs_verification` (default true), `source_document_id`
 (nullable), `source_page` (nullable). Unique on (`admission_system_id`, `code`).
 
-**Rule.** Same provenance and confirmation rule as `category_codes`. No TNEA
-quota codes are seeded: the official TNEA documents contain no quota code
-list, so the table stays empty for TNEA until a verified document provides
-one.
+**Rule.** Same provenance and confirmation rule as `category_codes`. For TNEA
+the four allocation streams are seeded `needs_verification` from the 2026
+counselling schedule: `GENERAL` (Academic candidates), `GOVT_7_5` (Government
+School 7.5% reservation, Academic), `VOCATIONAL` and `GOVT_VOCATIONAL`. The
+`canonical_label` is the exact rank-table heading printed in the schedule
+(for example `GENERAL RANK`) and the other official wordings are kept in
+`aliases`; no label is paraphrased. They stay unconfirmed until the owner
+approves them.
 
 ### `college_aliases`
 

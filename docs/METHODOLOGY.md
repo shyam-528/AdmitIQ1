@@ -105,8 +105,9 @@ comparison, plus a disclaimer and a link to this document.
   are not supported yet.
 - Records are compared only within the same system, metric type
   (`TNEA_CUTOFF_MARK`), category and quota. Quota is an allocation stream and
-  is used for grouping only: two quotas are never merged, and no TNEA quota code
-  list is asserted until the owner approves one. The final counselling round
+  is used for grouping only: two quotas are never merged. The four TNEA streams
+  (GENERAL, GOVT_7_5, VOCATIONAL, GOVT_VOCATIONAL) are seeded
+  `needs_verification` awaiting owner approval. The final counselling round
   per year is the highest *verified* round code in `counselling_rounds`
   (ordered by `app.engine.rounds.round_sort_key`); earlier rounds are returned
   as reference and never feed a band.

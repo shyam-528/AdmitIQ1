@@ -52,8 +52,10 @@
 - Only documents published by `tneaonline.org` are used. The 2024 Information
   Brochure is not available there, so only the 2025 and 2026 cutoff-formula
   rules are seeded - never from memory or a third-party mirror.
-- No TNEA quota codes are seeded: the official documents contain no quota code
-  list, so the table is left untouched.
+- The four TNEA allocation streams (GENERAL, GOVT_7_5, VOCATIONAL,
+  GOVT_VOCATIONAL) are seeded from the 2026 counselling schedule with the exact
+  table-heading wording, marked `needs_verification` until the owner confirms
+  them.
 - `category_codes` and `quota_codes` carry provenance (`source_document_id`,
   `source_page`) and a `needs_verification` flag; raw labels stay in `aliases`
   and the official reservation percentage is recorded in `description`.
@@ -68,7 +70,8 @@ See `docs/adr/0004-phase-3-banding-and-comparators.md`.
   matched to records by `counselling_round_id` when present and by round code
   otherwise. Pending/rejected/superseded rounds never define the comparator.
 - Quota grouping: quota is an allocation stream used for grouping only; groups
-  are never merged, and the TNEA quota code list awaits owner approval.
+  are never merged. The four TNEA streams are seeded `needs_verification`
+  awaiting owner approval.
 - Rounding: the official rounding rule is unconfirmed, so `rounding_confirmed`
   is false and `rule_not_confirmed` stays true; the displayed cutoff uses the
   published three decimals for display only.

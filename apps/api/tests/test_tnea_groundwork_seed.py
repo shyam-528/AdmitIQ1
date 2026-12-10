@@ -27,6 +27,7 @@ from app.db.models.enums import ExtractionMethod, VerificationStatus
 from app.db.seed_tnea_groundwork import DOCUMENTS, seed_tnea_groundwork
 
 EXPECTED_CATEGORY_CODES = {"OC", "BC", "BCM", "MBC_DNC", "SC", "SCA", "ST"}
+EXPECTED_QUOTA_CODES = {"GENERAL", "GOVT_7_5", "VOCATIONAL", "GOVT_VOCATIONAL"}
 EXPECTED_RULE_CODES = {
     "TNEA_CUTOFF_FORMULA",
     "TNEA_NORMALISATION",
@@ -59,7 +60,7 @@ def test_seed_creates_sourced_groundwork(db_session: Session, tmp_path: Path) ->
     assert summary.eligibility_rules_created == 8
     assert summary.category_codes_created == 7
     assert summary.counselling_rounds_created == 9
-    assert summary.quota_codes_created == 0
+    assert summary.quota_codes_created == 4
     # Every PDF is archived privately, once.
     assert len(list(tmp_path.rglob("*.pdf"))) == len(DOCUMENTS)
 
@@ -90,7 +91,22 @@ def test_seed_creates_sourced_groundwork(db_session: Session, tmp_path: Path) ->
         assert round_row.starts_at is None
         assert round_row.ends_at is None
 
-    assert db_session.execute(select(func.count(QuotaCode.id))).scalar_one() == 0
+    assert db_session.execute(select(func.count(QuotaCode.id))).scalar_one() == 4
+    quotas = db_session.execute(select(QuotaCode)).scalars().all()
+    assert {quota.code for quota in quotas} == EXPECTED_QUOTA_CODES
+    for quota in quotas:
+        assert quota.needs_verification
+        assert quota.is_active
+        assert quota.source_document_id is not None
+        assert quota.source_page in {"4", "5", "6", "7"}
+    by_code = {quota.code: quota for quota in quotas}
+    # The canonical labels are the exact 2026 schedule table headings.
+    assert by_code["GENERAL"].canonical_label == "GENERAL RANK"
+    assert by_code["GOVT_7_5"].canonical_label == "GOVT GENERAL RANK"
+    assert by_code["VOCATIONAL"].canonical_label == "VOCATIONAL GENERAL RANK"
+    assert by_code["GOVT_VOCATIONAL"].canonical_label == "GOVT VOCATIONAL GENERAL RANK"
+    assert by_code["GENERAL"].aliases == ["Academic"]
+    assert by_code["GOVT_7_5"].aliases == ["Govt. School 7.5% Category"]
 
 
 def test_seed_is_idempotent(db_session: Session, tmp_path: Path) -> None:
@@ -107,8 +123,10 @@ def test_seed_is_idempotent(db_session: Session, tmp_path: Path) -> None:
     assert second.category_codes_created == 0
     assert second.counselling_rounds_created == 0
     assert second.quota_codes_created == 0
+    assert second.quota_codes_reused == 4
 
     assert len(db_session.execute(select(EligibilityRule)).scalars().all()) == 8
     assert len(db_session.execute(select(CategoryCode)).scalars().all()) == 7
     assert len(db_session.execute(select(CounsellingRound)).scalars().all()) == 9
+    assert len(db_session.execute(select(QuotaCode)).scalars().all()) == 4
     assert len(list(tmp_path.rglob("*.pdf"))) == len(DOCUMENTS)
