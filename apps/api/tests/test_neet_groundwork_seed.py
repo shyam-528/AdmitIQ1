@@ -1,9 +1,10 @@
 """The NEET groundwork seed: MCC structure only, Tamil Nadu provenance and idempotency.
 
-These tests need the two official Tamil Nadu MBBS/BDS prospectus PDFs. They
-come from ``NEET_DOCUMENTS_DIR`` when set, otherwise from
-``<system temp dir>/opencode/tn``. Without the PDFs (for example in CI) the
-tests skip instead of failing.
+Core tests use obviously synthetic placeholder PDFs, so rules, provenance,
+privacy and idempotency run everywhere, including CI, without private files.
+Only ``test_real_prospectuses_match_the_archive`` needs the official Tamil Nadu
+MBBS/BDS prospectus PDFs: it takes them from ``NEET_DOCUMENTS_DIR`` when set,
+otherwise from ``<system temp dir>/opencode/tn``, and skips when they are absent.
 """
 
 from __future__ import annotations
@@ -101,26 +102,27 @@ CANDIDATE_IDENTITY_PATTERN = re.compile(
 )
 
 
-def _documents_dir() -> Path:
+def _real_documents_dir() -> Path:
     configured = os.environ.get("NEET_DOCUMENTS_DIR")
     if configured:
         return Path(configured)
     return Path(tempfile.gettempdir()) / "opencode" / "tn"
 
 
-def _require_documents() -> Path:
-    source_dir = _documents_dir()
-    missing = [spec.filename for spec in DOCUMENTS if not (source_dir / spec.filename).is_file()]
-    if missing:
-        pytest.skip(
-            f"Official Tamil Nadu prospectus PDFs not available in {source_dir}: "
-            f"{', '.join(missing)}"
+def _synthetic_documents_dir(tmp_path: Path) -> Path:
+    """Obviously fake placeholder PDFs so core tests need no private files."""
+    source_dir = tmp_path / "source"
+    source_dir.mkdir(exist_ok=True)
+    for spec in DOCUMENTS:
+        (source_dir / spec.filename).write_bytes(
+            b"%PDF-1.4\n% synthetic test fixture - not an official document\n"
+            + spec.filename.encode()
         )
     return source_dir
 
 
-def _seed(session: Session, storage_dir: Path) -> SeedSummary:
-    return seed_neet_groundwork(session, source_dir=_require_documents(), storage_dir=storage_dir)
+def _seed(session: Session, storage_dir: Path, source_dir: Path) -> SeedSummary:
+    return seed_neet_groundwork(session, source_dir=source_dir, storage_dir=storage_dir)
 
 
 def _system(session: Session, code: str) -> AdmissionSystem:
@@ -148,7 +150,7 @@ def _count(session: Session, model: type[Any]) -> int:
 def test_mcc_and_tn_are_distinct_systems_with_own_examinations(
     db_session: Session, tmp_path: Path
 ) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
 
     mcc = _system(db_session, MCC_CODE)
     tn = _system(db_session, TN_SYSTEM_CODE)
@@ -172,7 +174,7 @@ def test_mcc_and_tn_are_distinct_systems_with_own_examinations(
 
 
 def test_mcc_has_structure_only(db_session: Session, tmp_path: Path) -> None:
-    summary = _seed(db_session, tmp_path)
+    summary = _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     mcc = _system(db_session, MCC_CODE)
 
     assert "MCC: structure only - data not available" in summary.render()
@@ -182,7 +184,7 @@ def test_mcc_has_structure_only(db_session: Session, tmp_path: Path) -> None:
 
 
 def test_tn_documents_are_archived_with_real_hashes(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     tn = _system(db_session, TN_SYSTEM_CODE)
 
     source = db_session.execute(
@@ -216,7 +218,7 @@ def test_tn_documents_are_archived_with_real_hashes(db_session: Session, tmp_pat
 
 
 def test_tn_rules_are_pending_with_provenance(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     tn = _system(db_session, TN_SYSTEM_CODE)
     documents_by_year = {
         spec.year: document
@@ -251,7 +253,10 @@ def test_tn_rules_are_pending_with_provenance(db_session: Session, tmp_path: Pat
     assert reservation.rule_value["BC_muslim_within_BC"] == 3.5
     assert reservation.rule_value["MBC"] == 20
     assert reservation.rule_value["SC"] == 18
-    assert reservation.rule_value["SC_arunthathiyar_within_SC"] == 16
+    assert reservation.rule_value["SC_arunthathiyar_share_of_SC"] == 16
+    # The 16% is a share of the SC quota, not of all seats: the top-level
+    # reservation percentages already sum to 100 without it.
+    assert sum(reservation.rule_value[key] for key in ("OC", "BC", "MBC", "SC", "ST")) == 100
     assert reservation.rule_value["ST"] == 1
     bond = by_code[("SERVICE_BOND", 2025)]
     assert bond.rule_value["rural_service_years"] == 5
@@ -260,7 +265,7 @@ def test_tn_rules_are_pending_with_provenance(db_session: Session, tmp_path: Pat
 
 
 def test_tn_categories_and_quotas_need_verification(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     tn = _system(db_session, TN_SYSTEM_CODE)
 
     categories = (
@@ -288,7 +293,7 @@ def test_tn_categories_and_quotas_need_verification(db_session: Session, tmp_pat
 
 
 def test_tn_rounds_are_pending_with_null_dates(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     tn = _system(db_session, TN_SYSTEM_CODE)
 
     rounds = (
@@ -310,7 +315,7 @@ def test_tn_rounds_are_pending_with_null_dates(db_session: Session, tmp_path: Pa
 
 
 def test_tn_and_mcc_share_no_rows(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     mcc = _system(db_session, MCC_CODE)
     tn = _system(db_session, TN_SYSTEM_CODE)
 
@@ -369,7 +374,7 @@ def _seeded_texts(session: Session) -> list[str]:
 
 
 def test_privacy_no_candidate_identity_is_stored(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
 
     for text in _seeded_texts(db_session):
         assert not APPLICATION_NUMBER_PATTERN.search(text), text
@@ -386,9 +391,37 @@ def test_metric_families_are_disjoint() -> None:
     assert MetricType.TNEA_CUTOFF_MARK not in JEE_METRICS
 
 
+def test_real_prospectuses_match_the_archive(db_session: Session, tmp_path: Path) -> None:
+    """Optional: with the official PDFs present, the archived copy is byte-identical."""
+    source_dir = _real_documents_dir()
+    missing = [spec.filename for spec in DOCUMENTS if not (source_dir / spec.filename).is_file()]
+    if missing:
+        pytest.skip(
+            f"Official Tamil Nadu prospectus PDFs not available in {source_dir}: "
+            f"{', '.join(missing)}"
+        )
+
+    _seed(db_session, tmp_path, source_dir)
+
+    by_url = {
+        document.url: document
+        for document in db_session.execute(select(SourceDocument)).scalars().all()
+    }
+    for spec in DOCUMENTS:
+        document = by_url[spec.url]
+        storage_key = document.storage_key
+        assert storage_key is not None
+        archived = tmp_path / storage_key
+        assert hashlib.sha256(archived.read_bytes()).hexdigest() == document.content_hash
+        assert (
+            hashlib.sha256((source_dir / spec.filename).read_bytes()).hexdigest()
+            == document.content_hash
+        )
+
+
 def test_seed_is_idempotent(db_session: Session, tmp_path: Path) -> None:
-    _seed(db_session, tmp_path)
-    second = _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
+    second = _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
 
     assert second.admission_systems_created == 0
     assert second.examinations_created == 0
@@ -427,12 +460,12 @@ def test_seed_is_idempotent(db_session: Session, tmp_path: Path) -> None:
 def test_changed_rule_content_creates_a_new_version(
     db_session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _seed(db_session, tmp_path)
+    _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
     original = seed_module.RULES[0]
     changed = replace(original, rule_value={**original.rule_value, "review_marker": "changed"})
     monkeypatch.setattr(seed_module, "RULES", (changed, *seed_module.RULES[1:]))
 
-    summary = _seed(db_session, tmp_path)
+    summary = _seed(db_session, tmp_path, _synthetic_documents_dir(tmp_path))
 
     assert summary.eligibility_rules_created == len(EXPECTED_RULE_YEARS)
     assert summary.eligibility_rules_superseded == len(EXPECTED_RULE_YEARS)

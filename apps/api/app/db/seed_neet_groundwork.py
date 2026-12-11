@@ -205,7 +205,8 @@ RULES: tuple[RuleSpec, ...] = (
         description=(
             "Rule of reservation for Government seats in Tamil Nadu MBBS/BDS "
             "counselling: OC 31%, BC 30% (3.5% within for Muslims), MBC 20%, "
-            "SC 18% (16% within for Arunthathiyars) and ST 1%."
+            "SC 18% (16% of the SC quota is allocated to Arunthathiyars under Tamil "
+            "Nadu Act No.4 of 2009 - a share of SC seats, not 16% of all seats), ST 1%."
         ),
         rule_value={
             "OC": 31,
@@ -213,9 +214,12 @@ RULES: tuple[RuleSpec, ...] = (
             "BC_muslim_within_BC": 3.5,
             "MBC": 20,
             "SC": 18,
-            "SC_arunthathiyar_within_SC": 16,
+            "SC_arunthathiyar_share_of_SC": 16,
             "ST": 1,
-            "unit": "percent of Government seats",
+            "unit": (
+                "percent of Government seats; SC_arunthathiyar_share_of_SC is a share "
+                "of the SC quota (about 3% of all seats), not of all seats"
+            ),
         },
         source_pages={
             2024: "PDF p.48 (printed p.48), Clause 18(i)",

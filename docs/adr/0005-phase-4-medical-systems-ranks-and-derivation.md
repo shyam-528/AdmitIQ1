@@ -91,6 +91,13 @@ There is no NEET All India Rank column. The 7.5% list restarts `GRANK` at 1.
   candidate is excluded from the closing rank and the flag explains why.
 - The 7.5% rank scale is a separate dimension and is never merged with the
   general rank scale.
+- The Tamil Nadu GQ allotment lists print the candidate's COMMUNITY, not the
+  seat's allotted category: a reserved-community candidate can receive an open
+  (OC) seat on merit. Communal seat categories therefore cannot be derived
+  reliably from these lists, and no communal closing rank is derived from them.
+  Only special-category markers actually printed (PwD, Sports, IRT, CMC 20%,
+  Children of Ex-servicemen) are recorded as such. Category-wise closing ranks
+  wait for category-wise allotment data from the owner.
 - Metric types: `MCC_CLOSING_RANK` for MCC, `STATE_COUNSELLING_RANK` for Tamil
   Nadu rank-derived records, and `NEET_SCORE` for the marks-only fallback.
   `NEET_AIR` remains the student's exam input only.
@@ -100,8 +107,9 @@ There is no NEET All India Rank column. The 7.5% list restarts `GRANK` at 1.
 - Tamil Nadu prospectus rules are stored as versioned `eligibility_rules`
   with source document and page, `pending_review` until the owner confirms
   them: nativity, NEET qualifying percentiles, communal reservation
-  (OC 31%, BC 30% including 3.5% Muslims, MBC 20%, SC 18% including 16%
-  Arunthathiyar, ST 1%), PwD 5%, 7.5% Government School, Ex-servicemen and
+  (OC 31%, BC 30% including 3.5% Muslims, MBC 20%, SC 18% - of which 16% of the
+  SC quota is for Arunthathiyars under TN Act 4/2009, about 3% of all seats,
+  not 16% of all seats - ST 1%), PwD 5%, 7.5% Government School, Ex-servicemen and
   Sports seat counts, Government/Management/NRI quota definitions, age limit,
   the five-year service bond (Rs 5,00,000 penalty; Rs 10,00,000 for
   discontinuation) and the 7.5% no-exit condition.
@@ -121,7 +129,10 @@ and 2025, the 2026-27 prospectus and schedule, and every MCC document.
 ## Consequences
 
 - MCC and Tamil Nadu can never share a comparator, and NEET records can never
-  be compared with JEE or TNEA records; tests enforce the separation.
+  be compared with JEE or TNEA records; the data-level tests that enforce this
+  are `test_tn_and_mcc_share_no_rows`, `test_mcc_has_structure_only` and
+  `test_metric_families_are_disjoint`. End-to-end comparator tests come with
+  the NEET prediction service.
 - A derived closing rank is always traceable to its source document, round and
   derivation rule, and is labelled derived - never an official cutoff.
 - Missing rounds and missing years produce an incomplete label, not a band.
@@ -132,6 +143,9 @@ and 2025, the 2026-27 prospectus and schedule, and every MCC document.
 
 - MCC rank publication and closing-rank availability are unverified until the
   MCC files are uploaded.
+- Communal seat categories are not printed in the Tamil Nadu GQ allotment
+  lists; the owner must supply category-wise allotment data before a
+  community-specific closing rank can be derived.
 - The owner must confirm which round the 12.10.2026 Tamil Nadu list belongs to.
 - The exact Tamil Nadu rank-list columns are unverified because the rank-list
   PDFs are behind the disallowed `/news` path.
