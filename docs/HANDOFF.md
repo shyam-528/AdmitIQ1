@@ -98,7 +98,7 @@ docker compose exec postgres createdb -U admitiq admitiq_test   # once, if missi
 cd apps/api
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+pip install -c requirements.lock -e ".[dev]"
 
 $env:TEST_DATABASE_URL = "postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test"
 pytest
@@ -121,7 +121,7 @@ docker compose up -d postgres
 docker compose exec postgres createdb -U admitiq admitiq_test   # once
 cd apps/api
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -c requirements.lock -e ".[dev]"
 export TEST_DATABASE_URL=postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test
 pytest
 python scripts/export_openapi.py

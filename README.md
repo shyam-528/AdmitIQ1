@@ -89,7 +89,7 @@ docker compose exec postgres createdb -U admitiq admitiq_test
 cd apps/api
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+pip install -c requirements.lock -e ".[dev]"
 
 # The suite reads TEST_DATABASE_URL (default: the Compose DB on port 55432)
 $env:TEST_DATABASE_URL = "postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test"
@@ -117,7 +117,7 @@ docker compose up -d postgres
 docker compose exec postgres createdb -U admitiq admitiq_test   # once
 cd apps/api
 python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install -c requirements.lock -e ".[dev]"
 export TEST_DATABASE_URL=postgresql+psycopg://admitiq:admitiq-local-dev@localhost:55432/admitiq_test
 pytest
 python scripts/export_openapi.py
@@ -126,6 +126,20 @@ python scripts/export_openapi.py
 Note that `.env`'s `DATABASE_URL` uses the `postgres` compose hostname; switch it
 to `localhost` (and the mapped port) when running the API directly against the
 Compose database.
+
+`requirements.lock` pins every runtime and development dependency for Python
+3.12 on all platforms. After changing `pyproject.toml`, regenerate it with
+[uv](https://docs.astral.sh/uv/) and commit the result:
+
+```powershell
+cd apps/api
+uv pip compile pyproject.toml --extra dev --python-version 3.12 --universal -o requirements.lock
+```
+
+CI and the API Dockerfile install with `-c requirements.lock`, so an unlocked
+dependency cannot silently change a build. The repository enforces LF line
+endings through `.gitattributes`; on an existing Windows checkout, set
+`git config core.autocrlf false` if `pnpm format:check` reports every file.
 
 CI regenerates the OpenAPI file and fails when the committed
 `docs/api/openapi.generated.yaml` is stale; run the export after changing any

@@ -12,10 +12,12 @@ WORKDIR /app
 ARG INSTALL_DEV=false
 
 # Install dependencies before the rest of the source so rebuilds are cheap.
-COPY pyproject.toml ./
+# requirements.lock pins every runtime and development dependency; pip uses it
+# as a constraint file so the image matches the versions tested in CI.
+COPY pyproject.toml requirements.lock ./
 COPY app ./app
 RUN pip install --upgrade pip \
-    && if [ "$INSTALL_DEV" = "true" ]; then pip install -e ".[dev]"; else pip install .; fi
+    && if [ "$INSTALL_DEV" = "true" ]; then pip install -c requirements.lock -e ".[dev]"; else pip install -c requirements.lock .; fi
 
 COPY . .
 

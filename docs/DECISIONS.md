@@ -11,6 +11,9 @@
 
 # Technical defaults settled
 
+- Python dependencies: locked in `apps/api/requirements.lock` with uv's
+  universal resolver and installed with `pip -c` (see docs/adr/0006-python-dependency-locking.md)
+- Line endings: LF in every checkout, enforced by `.gitattributes`
 - Frontend: pnpm, Node 26 LTS (see docs/adr/0002-node-26.md)
 - Database: PostgreSQL 16
 - CI: GitHub Actions
