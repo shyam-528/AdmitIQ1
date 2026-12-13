@@ -6,8 +6,10 @@ skipped while the rest of the file continues. Every inserted record is
 (owner decision), and keeps the original row in ``raw_row``.
 
 The authoritative source tier/type comes from the ``data_sources`` registry,
-never from the uploaded file. A row whose URL domain is unregistered, or whose
-``source_type`` disagrees with the registry, is rejected.
+never from the uploaded file. A row whose URL host is not the registered domain
+or one of its dot-boundary subdomains, or whose ``source_type`` disagrees with
+the registry, is rejected. See :mod:`app.research.imports.source_registry` for
+the matching policy (ADR 0007).
 
 De-duplication and history:
 
@@ -30,7 +32,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlparse
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -63,6 +65,7 @@ from app.research.imports.hashing import (
     natural_key_hash,
 )
 from app.research.imports.reader import read_table
+from app.research.imports.source_registry import longest_matching_domain, normalize_host
 from app.schemas.imports import ImportReport, RowError
 from app.services.audit import json_safe, record_admin_action
 
@@ -166,6 +169,8 @@ class _Lookups:
         self._examinations: dict[tuple[uuid.UUID, str], Examination | None] = {}
         self._colleges: dict[str, College | None] = {}
         self._courses: dict[tuple[uuid.UUID, str], Course | None] = {}
+        # The registry is small: load it once, then match every host in memory.
+        self._registry: dict[str, DataSource] | None = None
         self._data_sources: dict[str, DataSource | None] = {}
 
     def admission_system(self, code: str) -> AdmissionSystem | None:
@@ -201,12 +206,28 @@ class _Lookups:
             ).scalar_one_or_none()
         return self._courses[cache_key]
 
-    def data_source(self, domain: str) -> DataSource | None:
-        if domain not in self._data_sources:
-            self._data_sources[domain] = self._db.execute(
-                select(DataSource).where(func.lower(DataSource.domain) == domain)
-            ).scalar_one_or_none()
-        return self._data_sources[domain]
+    def _registry_by_domain(self) -> dict[str, DataSource]:
+        """Every registered data source, keyed by its normalized domain.
+
+        Loaded once per import. Domains are unique in the database but only
+        case-sensitively, so a case-only duplicate would normalize to the same
+        key; the lowest id wins deterministically.
+        """
+        if self._registry is None:
+            registry: dict[str, DataSource] = {}
+            sources = self._db.execute(select(DataSource).order_by(DataSource.id)).scalars()
+            for source in sources:
+                registry.setdefault(normalize_host(source.domain), source)
+            self._registry = registry
+        return self._registry
+
+    def data_source(self, host: str) -> DataSource | None:
+        """The registered source whose domain is the longest match for ``host``."""
+        if host not in self._data_sources:
+            registry = self._registry_by_domain()
+            domain = longest_matching_domain(host, registry)
+            self._data_sources[host] = None if domain is None else registry[domain]
+        return self._data_sources[host]
 
 
 def _cell_text(row: Mapping[str, Any], column: str) -> str:
@@ -315,7 +336,7 @@ def _validate_row(row: Mapping[str, Any], *, lookups: _Lookups, max_year: int) -
         raise RowFailure("source_url_invalid", "source_url must be an absolute http(s) URL.")
     if not parsed_url.hostname:
         raise RowFailure("source_url_invalid", "source_url must be an absolute http(s) URL.")
-    domain = parsed_url.hostname.lower().rstrip(".")
+    host = normalize_host(parsed_url.hostname)
 
     source_type_text = _cell_text(row, "source_type")
     if not source_type_text:
@@ -326,23 +347,23 @@ def _validate_row(row: Mapping[str, Any], *, lookups: _Lookups, max_year: int) -
         allowed = ", ".join(member.value for member in SourceType)
         raise RowFailure("source_type_invalid", f"source_type must be one of: {allowed}.") from None
 
-    data_source = lookups.data_source(domain)
+    data_source = lookups.data_source(host)
     if data_source is None:
         raise RowFailure(
             "source_domain_unregistered",
-            f"Domain '{domain}' is not registered in data_sources.",
+            f"Domain '{host}' is not registered in data_sources.",
         )
     if not data_source.is_active:
         raise RowFailure(
             "source_inactive",
-            f"Data source '{domain}' is inactive and cannot accept imports.",
+            f"Data source '{data_source.domain}' is inactive and cannot accept imports.",
         )
     if data_source.source_type is not source_type:
         raise RowFailure(
             "source_type_mismatch",
             (
                 f"source_type '{source_type.value}' does not match the registered type "
-                f"'{data_source.source_type.value}' for domain '{domain}'."
+                f"'{data_source.source_type.value}' for domain '{data_source.domain}'."
             ),
         )
 

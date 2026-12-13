@@ -125,3 +125,22 @@ See `docs/adr/0004-phase-3-banding-and-comparators.md`.
   is false and `rule_not_confirmed` stays true; the displayed cutoff uses the
   published three decimals for display only.
 
+# Phase 6 groundwork settled choices (import review)
+
+See `docs/adr/0007-source-registry-domain-suffix.md`.
+
+- Source registry matching: a URL host matches a `data_sources.domain` when it is
+  the domain itself or ends with `.` plus the domain (dot boundary), after
+  lower-casing and stripping one trailing dot. The longest matching registration
+  wins and its `is_active`/`source_type` still apply, so an inactive specific
+  source is not rescued by an active parent. Lookalike hosts are rejected.
+- Imported admission records are reviewed through
+  `/api/v1/admin/admission-records`: list/read, one approve/reject decision, and
+  batch approval keyed by the import `batch_id`. Rejecting requires a reason and
+  resolves every open `data_conflicts` row that involves the record. A natural
+  key with a competing non-rejected value cannot be approved; an admin must
+  reject the competing value first.
+- Batch approval is a dry run unless `dry_run=false`. It never approves rejected,
+  superseded, already approved, auto-verified or competing-value records, and
+  writes one batch-level audit entry.
+

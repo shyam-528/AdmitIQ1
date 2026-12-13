@@ -178,11 +178,31 @@ shows everything.
 5000 rows) from an admin. Every row needs a source URL, source type and year, and the
 file needs the documented columns. Rows are validated independently: a bad row is
 reported while the rest continues. The source tier/type comes from the
-`data_sources` registry (the uploaded file cannot claim it). Inserted records are
-always `pending_review` with `extraction_method=manual`, keep the original row in
-`raw_row`, and get one `import` entry in `verification_logs`. Exact duplicates are
-skipped; the same natural key with different values opens a `data_conflicts` row.
-`dry_run=true` validates and reports without writing.
+`data_sources` registry (the uploaded file cannot claim it). A row's URL host matches
+a registered domain when it is the domain or one of its dot-boundary subdomains, and
+the longest matching registration wins (ADR 0007); lookalike hosts such as
+`nottneaonline.org` are rejected. Inserted records are always `pending_review` with
+`extraction_method=manual`, keep the original row in `raw_row`, and get one `import`
+entry in `verification_logs`. Exact duplicates are skipped; the same natural key with
+different values opens a `data_conflicts` row. `dry_run=true` validates and reports
+without writing.
+
+### Admission-record review
+
+`/api/v1/admin/admission-records` is the review queue for imported records; admins and
+reviewers can use it. `GET` lists records in every verification status with filters for
+the natural-key codes, year, metric type, status, source document and import
+`batch_id`; `GET /{id}` returns the raw row, source document, verification logs and
+conflicts. `POST /{id}/decision` approves or rejects one record. Rejection requires a
+reason and resolves the open conflicts that involve the record. Approval is refused
+while another non-rejected record holds a different value for the same natural key,
+because the importer never chooses between conflicting sources.
+
+`POST /bulk-approve` reviews one import batch and is a dry run unless `dry_run=false`.
+It skips rejected, superseded, already approved, auto-verified and competing-value
+records, applies each approval in its own savepoint, writes one verification log per
+approval and one batch-level admin audit entry. Every decision also records who
+verified the row and when in `admin_audit_logs`.
 
 ### Generated OpenAPI contract
 

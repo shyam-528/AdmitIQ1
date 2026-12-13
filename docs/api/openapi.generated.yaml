@@ -6623,6 +6623,805 @@ paths:
                 type: integer
       security:
       - BearerAuth: []
+  /api/v1/admin/admission-records:
+    get:
+      tags:
+      - 'admin: admission records'
+      summary: List admission records in every verification status
+      description: 'Newest examination year first, then record id; ``X-Total-Count``
+        is set.
+
+
+        ``batch_id`` is the import batch id recorded in the import verification
+
+        logs; it is matched through those logs, never stored on the record itself.'
+      operationId: admin_list_admission_records_api_v1_admin_admission_records_get
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: admission_system
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 32
+          - type: 'null'
+          title: Admission System
+      - name: examination_year
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 2200
+            minimum: 1900
+          - type: 'null'
+          title: Examination Year
+      - name: college
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: College
+      - name: course
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Course
+      - name: round_code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Round Code
+      - name: quota_code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Quota Code
+      - name: category_code
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Category Code
+      - name: metric_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/MetricType'
+          - type: 'null'
+          title: Metric Type
+      - name: verification_status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/VerificationStatus'
+          - type: 'null'
+          title: Verification Status
+      - name: source_document_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Document Id
+      - name: batch_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Batch Id
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdmissionRecordListRead'
+                title: Response Admin List Admission Records Api V1 Admin Admission
+                  Records Get
+          headers:
+            X-Total-Count:
+              description: Total number of rows matching the filters, across all pages.
+              schema:
+                type: integer
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '403':
+          description: The account does not have the required role.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
+  /api/v1/admin/admission-records/bulk-approve:
+    post:
+      tags:
+      - 'admin: admission records'
+      summary: Approve every eligible record in one import batch
+      description: 'Dry run by default; only ``dry_run=false`` writes statuses and
+        logs.
+
+
+        Records are reviewed in deterministic order. Rejected, superseded, already
+
+        approved and auto-verified records are skipped, as is any record whose
+
+        natural key has a competing non-rejected value.'
+      operationId: admin_bulk_approve_admission_records_api_v1_admin_admission_records_bulk_approve_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionRecordBulkApproveRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionRecordBulkApproveResult'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '403':
+          description: The account does not have the required role.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '404':
+          description: The requested resource does not exist.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
+  /api/v1/admin/admission-records/{record_id}:
+    get:
+      tags:
+      - 'admin: admission records'
+      summary: Get an admission record with its source and review history
+      description: Return the raw row, source document, verification logs and conflicts.
+      operationId: admin_read_admission_record_api_v1_admin_admission_records__record_id__get
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Record Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionRecordDetailRead'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '403':
+          description: The account does not have the required role.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '404':
+          description: The requested resource does not exist.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
+  /api/v1/admin/admission-records/{record_id}/decision:
+    post:
+      tags:
+      - 'admin: admission records'
+      summary: Approve or reject an admission record
+      description: 'Record the decision, its verification log and its admin audit
+        entry.
+
+
+        Rejecting requires a reason and resolves every open conflict that involves
+
+        the record. Approval is refused while a different value for the same
+
+        natural key is pending, auto-verified or approved.'
+      operationId: admin_decide_admission_record_api_v1_admin_admission_records__record_id__decision_post
+      security:
+      - BearerAuth: []
+      parameters:
+      - name: record_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Record Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdmissionRecordDecisionRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdmissionRecordDetailRead'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '403':
+          description: The account does not have the required role.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '404':
+          description: The requested resource does not exist.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '409':
+          description: The request conflicts with the current state.
+          content:
+            application/problem+json:
+              schema:
+                additionalProperties: true
+                description: Machine-readable error body shared by every API error
+                  response.
+                properties:
+                  type:
+                    default: about:blank
+                    title: Type
+                    type: string
+                  title:
+                    minLength: 1
+                    title: Title
+                    type: string
+                  status:
+                    maximum: 599
+                    minimum: 400
+                    title: Status
+                    type: integer
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                type: object
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
   /api/v1/health:
     get:
       tags:
@@ -6665,6 +7464,694 @@ paths:
                 type: integer
 components:
   schemas:
+    AdmissionRecordBulkApproveRequest:
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+          description: batch_id returned by the import endpoint.
+        dry_run:
+          type: boolean
+          title: Dry Run
+          description: Report the outcome without writing anything. Must be false
+            to approve.
+          default: true
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Reason
+      type: object
+      required:
+      - batch_id
+      title: AdmissionRecordBulkApproveRequest
+      description: 'Approve every eligible record in one import batch.
+
+
+        ``dry_run`` defaults to true: a caller must opt in to writing anything.'
+    AdmissionRecordBulkApproveResult:
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+        dry_run:
+          type: boolean
+          title: Dry Run
+        rows_total:
+          type: integer
+          title: Rows Total
+          description: Records selected through the batch's import logs.
+        approvable:
+          type: integer
+          title: Approvable
+          description: Records that passed every approval rule.
+        approved:
+          type: integer
+          title: Approved
+          description: Records actually approved (0 on a dry run).
+        already_approved:
+          type: integer
+          title: Already Approved
+          description: Selected records that were already approved.
+        skipped:
+          items:
+            $ref: '#/components/schemas/AdmissionRecordBulkSkip'
+          type: array
+          title: Skipped
+          description: Every non-approved record with its stable skip code.
+      type: object
+      required:
+      - batch_id
+      - dry_run
+      - rows_total
+      - approvable
+      - approved
+      - already_approved
+      - skipped
+      title: AdmissionRecordBulkApproveResult
+      description: Outcome of a bulk approval run over one import batch.
+    AdmissionRecordBulkSkip:
+      properties:
+        record_id:
+          type: string
+          format: uuid
+          title: Record Id
+        code:
+          type: string
+          enum:
+          - status_not_reviewable
+          - already_approved
+          - already_verified
+          - competing_value
+          - database_rejected
+          title: Code
+        message:
+          type: string
+          title: Message
+      type: object
+      required:
+      - record_id
+      - code
+      - message
+      title: AdmissionRecordBulkSkip
+      description: One record that a bulk approval did not (or would not) approve.
+    AdmissionRecordConflictRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        natural_key_hash:
+          type: string
+          title: Natural Key Hash
+        admission_record_id:
+          type: string
+          format: uuid
+          title: Admission Record Id
+        conflicting_record_id:
+          type: string
+          format: uuid
+          title: Conflicting Record Id
+        status:
+          $ref: '#/components/schemas/ConflictStatus'
+        field_summary:
+          additionalProperties: true
+          type: object
+          title: Field Summary
+        resolution_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Resolution Note
+        resolved_by_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Resolved By Id
+        resolved_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Resolved At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - natural_key_hash
+      - admission_record_id
+      - conflicting_record_id
+      - status
+      - field_summary
+      - resolution_note
+      - resolved_by_id
+      - resolved_at
+      - created_at
+      - updated_at
+      title: AdmissionRecordConflictRead
+      description: A data conflict that involves the record.
+    AdmissionRecordDecisionRequest:
+      properties:
+        action:
+          type: string
+          enum:
+          - approve
+          - reject
+          title: Action
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 2000
+          - type: 'null'
+          title: Reason
+      type: object
+      required:
+      - action
+      title: AdmissionRecordDecisionRequest
+      description: Approve or reject one admission record.
+    AdmissionRecordDetailRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        admission_system_id:
+          type: string
+          format: uuid
+          title: Admission System Id
+        admission_system_code:
+          type: string
+          title: Admission System Code
+          description: Natural-key admission system code.
+        examination_id:
+          type: string
+          format: uuid
+          title: Examination Id
+        examination_code:
+          type: string
+          title: Examination Code
+          description: Natural-key examination code.
+        examination_year:
+          type: integer
+          title: Examination Year
+        college_id:
+          type: string
+          format: uuid
+          title: College Id
+        college_code:
+          type: string
+          title: College Code
+          description: Natural-key college code.
+        course_id:
+          type: string
+          format: uuid
+          title: Course Id
+        course_code:
+          type: string
+          title: Course Code
+          description: Natural-key course code.
+        round_code:
+          type: string
+          title: Round Code
+        round_raw_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Round Raw Label
+        quota_code:
+          type: string
+          title: Quota Code
+        quota_raw_label:
+          type: string
+          title: Quota Raw Label
+        category_code:
+          type: string
+          title: Category Code
+        category_raw_label:
+          type: string
+          title: Category Raw Label
+        metric_type:
+          $ref: '#/components/schemas/MetricType'
+        opening_value:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Opening Value
+        closing_value:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Closing Value
+        seat_count:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Seat Count
+        extraction_method:
+          $ref: '#/components/schemas/ExtractionMethod'
+        confidence:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Confidence
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatus'
+        verified_by_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Verified By Id
+        verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Verified At
+        source_document_id:
+          type: string
+          format: uuid
+          title: Source Document Id
+        source_url:
+          type: string
+          title: Source Url
+          description: URL of the source document this record came from.
+        source_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Title
+          description: Title of the source document, when recorded.
+        source_page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Page
+        source_table_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Table Reference
+        natural_key_hash:
+          type: string
+          title: Natural Key Hash
+        content_hash:
+          type: string
+          title: Content Hash
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+        raw_row:
+          additionalProperties: true
+          type: object
+          title: Raw Row
+        source_document:
+          $ref: '#/components/schemas/AdmissionRecordSourceDocumentRead'
+        verification_logs:
+          items:
+            $ref: '#/components/schemas/AdmissionRecordVerificationLogRead'
+          type: array
+          title: Verification Logs
+          description: Verification decisions for this record, newest first.
+        conflicts:
+          items:
+            $ref: '#/components/schemas/AdmissionRecordConflictRead'
+          type: array
+          title: Conflicts
+          description: Data conflicts that involve this record, newest first.
+      type: object
+      required:
+      - id
+      - admission_system_id
+      - admission_system_code
+      - examination_id
+      - examination_code
+      - examination_year
+      - college_id
+      - college_code
+      - course_id
+      - course_code
+      - round_code
+      - round_raw_label
+      - quota_code
+      - quota_raw_label
+      - category_code
+      - category_raw_label
+      - metric_type
+      - opening_value
+      - closing_value
+      - seat_count
+      - extraction_method
+      - confidence
+      - verification_status
+      - verified_by_id
+      - verified_at
+      - source_document_id
+      - source_url
+      - source_title
+      - source_page
+      - source_table_reference
+      - natural_key_hash
+      - content_hash
+      - supersedes_id
+      - is_synthetic
+      - created_at
+      - updated_at
+      - raw_row
+      - source_document
+      title: AdmissionRecordDetailRead
+      description: 'Full record for the review screen: raw row, document, logs and
+        conflicts.'
+    AdmissionRecordListRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        admission_system_id:
+          type: string
+          format: uuid
+          title: Admission System Id
+        admission_system_code:
+          type: string
+          title: Admission System Code
+          description: Natural-key admission system code.
+        examination_id:
+          type: string
+          format: uuid
+          title: Examination Id
+        examination_code:
+          type: string
+          title: Examination Code
+          description: Natural-key examination code.
+        examination_year:
+          type: integer
+          title: Examination Year
+        college_id:
+          type: string
+          format: uuid
+          title: College Id
+        college_code:
+          type: string
+          title: College Code
+          description: Natural-key college code.
+        course_id:
+          type: string
+          format: uuid
+          title: Course Id
+        course_code:
+          type: string
+          title: Course Code
+          description: Natural-key course code.
+        round_code:
+          type: string
+          title: Round Code
+        round_raw_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Round Raw Label
+        quota_code:
+          type: string
+          title: Quota Code
+        quota_raw_label:
+          type: string
+          title: Quota Raw Label
+        category_code:
+          type: string
+          title: Category Code
+        category_raw_label:
+          type: string
+          title: Category Raw Label
+        metric_type:
+          $ref: '#/components/schemas/MetricType'
+        opening_value:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Opening Value
+        closing_value:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Closing Value
+        seat_count:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Seat Count
+        extraction_method:
+          $ref: '#/components/schemas/ExtractionMethod'
+        confidence:
+          anyOf:
+          - type: string
+            description: Decimal value. JSON represents it as a string to preserve
+              exact precision (JavaScript numbers are IEEE-754 floats).
+          - type: 'null'
+          title: Confidence
+        verification_status:
+          $ref: '#/components/schemas/VerificationStatus'
+        verified_by_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Verified By Id
+        verified_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Verified At
+        source_document_id:
+          type: string
+          format: uuid
+          title: Source Document Id
+        source_url:
+          type: string
+          title: Source Url
+          description: URL of the source document this record came from.
+        source_title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Title
+          description: Title of the source document, when recorded.
+        source_page:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Page
+        source_table_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Table Reference
+        natural_key_hash:
+          type: string
+          title: Natural Key Hash
+        content_hash:
+          type: string
+          title: Content Hash
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        is_synthetic:
+          type: boolean
+          title: Is Synthetic
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      type: object
+      required:
+      - id
+      - admission_system_id
+      - admission_system_code
+      - examination_id
+      - examination_code
+      - examination_year
+      - college_id
+      - college_code
+      - course_id
+      - course_code
+      - round_code
+      - round_raw_label
+      - quota_code
+      - quota_raw_label
+      - category_code
+      - category_raw_label
+      - metric_type
+      - opening_value
+      - closing_value
+      - seat_count
+      - extraction_method
+      - confidence
+      - verification_status
+      - verified_by_id
+      - verified_at
+      - source_document_id
+      - source_url
+      - source_title
+      - source_page
+      - source_table_reference
+      - natural_key_hash
+      - content_hash
+      - supersedes_id
+      - is_synthetic
+      - created_at
+      - updated_at
+      title: AdmissionRecordListRead
+      description: One admission record with its natural-key labels and provenance.
+    AdmissionRecordSourceDocumentRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        data_source_id:
+          type: string
+          format: uuid
+          title: Data Source Id
+        url:
+          type: string
+          title: Url
+        title:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Title
+        mime_type:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Mime Type
+        content_hash:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Content Hash
+        status:
+          $ref: '#/components/schemas/SourceDocumentStatus'
+        fetched_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Fetched At
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - data_source_id
+      - url
+      - title
+      - mime_type
+      - content_hash
+      - status
+      - fetched_at
+      - created_at
+      title: AdmissionRecordSourceDocumentRead
+      description: The private source document behind a record.
+    AdmissionRecordVerificationLogRead:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        action:
+          $ref: '#/components/schemas/VerificationAction'
+        previous_status:
+          anyOf:
+          - $ref: '#/components/schemas/VerificationStatus'
+          - type: 'null'
+        new_status:
+          anyOf:
+          - $ref: '#/components/schemas/VerificationStatus'
+          - type: 'null'
+        reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Reason
+        actor_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Actor Id
+        source_document_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Source Document Id
+        details:
+          additionalProperties: true
+          type: object
+          title: Details
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - action
+      - previous_status
+      - new_status
+      - reason
+      - actor_id
+      - source_document_id
+      - details
+      - created_at
+      title: AdmissionRecordVerificationLogRead
+      description: One append-only verification decision for a record.
     Band:
       type: string
       enum:
@@ -7215,6 +8702,14 @@ components:
       type: object
       title: CollegeUpdate
       description: Partial update; omitted fields stay unchanged.
+    ConflictStatus:
+      type: string
+      enum:
+      - open
+      - resolved
+      - ignored
+      title: ConflictStatus
+      description: Workflow state of a data conflict.
     CounsellingRoundAdminRead:
       properties:
         source_url:
@@ -8700,6 +10195,30 @@ components:
       - display_name
       title: MeResponse
       description: Public view of the signed-in account.
+    MetricType:
+      type: string
+      enum:
+      - TNEA_CUTOFF_MARK
+      - JEE_MAIN_PERCENTILE
+      - JEE_MAIN_RANK
+      - JEE_ADVANCED_RANK
+      - JOSAA_CLOSING_RANK
+      - SRMJEEE_RANK
+      - VITEEE_RANK
+      - NEET_SCORE
+      - NEET_AIR
+      - NEET_CATEGORY_RANK
+      - MCC_CLOSING_RANK
+      - STATE_COUNSELLING_RANK
+      title: MetricType
+      description: 'What an admission number measures, and therefore how it is compared.
+
+
+        Ranks are lower-is-better. Marks, percentiles and scores are
+
+        higher-is-better. Records are only ever compared when the metric type, the
+
+        admission system, category, quota and round all match.'
     NormalisationInfo:
       properties:
         method:
@@ -9310,6 +10829,16 @@ components:
       - confirmed
       title: RuleSourceInfo
       description: The official document, page and verification date behind one rule.
+    SourceDocumentStatus:
+      type: string
+      enum:
+      - pending
+      - fetched
+      - failed
+      - needs_ocr
+      - skipped
+      title: SourceDocumentStatus
+      description: Processing state of a raw source document.
     UnbandedResult:
       properties:
         college:
@@ -9381,6 +10910,18 @@ components:
       - reviewer
       title: UserRole
       description: Role attached to an account.
+    VerificationAction:
+      type: string
+      enum:
+      - approve
+      - reject
+      - edit_and_approve
+      - auto_verify
+      - supersede
+      - flag_conflict
+      - import
+      title: VerificationAction
+      description: Decision recorded in the verification log.
     VerificationStatus:
       type: string
       enum:

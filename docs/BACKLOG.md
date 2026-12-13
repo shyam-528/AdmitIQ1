@@ -23,10 +23,6 @@ regenerated, and permission-failure tests.
 - **Compare endpoint** - comparing up to four colleges (fees, courses, location,
   facilities, placements, requirements) is in the product brief but not in the Phase 2
   file. Deferred until the frontend comparison screen exists.
-- **Domain-suffix matching for the source registry** - the importer matches the exact
-  hostname against `data_sources.domain`. Matching subdomains of a registered domain
-  (for example `counselling.example.ac.in` for `example.ac.in`) needs an owner-approved
-  canonicalisation policy first, so lookalike domains are not trusted.
 - Admission-record importer uploads are not archived yet: the import records a
   `source_documents` row (URL, SHA-256, MIME type, size) but does not write the uploaded
   CSV/XLSX to storage, so the raw file cannot be re-read later. Archive uploads once the

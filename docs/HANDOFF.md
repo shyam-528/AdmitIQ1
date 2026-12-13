@@ -29,7 +29,16 @@ deferred work in `docs/BACKLOG.md`.
     and counselling rounds, with `admin_audit_logs` entries for every mutation.
   - **Importer** - `POST /api/v1/admin/imports/admission-records` for CSV/XLSX with
     per-row validation, dry run, de-duplication, conflict creation and one `import`
-    verification log per stored row; everything stays `pending_review`.
+    verification log per stored row; every row stays `pending_review`.
+  - **Admission-record review** - `/api/v1/admin/admission-records` lists and reads
+    imported records in every status (filters include natural-key codes and the
+    import `batch_id`), records one approve/reject decision with a verification log
+    and admin audit entry, resolves open conflicts on rejection, and offers batch
+    approval that is a dry run unless `dry_run=false`. A competing value for the
+    same natural key blocks approval until it is rejected.
+  - **Source-registry matching** - imports match a URL host to a registered
+    `data_sources.domain` on a dot boundary (domain or subdomain), longest match
+    wins, and the exact URL is kept on the source document (ADR 0007).
   - **Phase 3 TNEA engine**:
     - `app/domain/tnea/` - pure rule dataclasses parsed from stored rule data, the
       cutoff calculator (exact Decimal arithmetic, no rounding, out-of-range marks
@@ -181,7 +190,6 @@ See `docs/BACKLOG.md` for the full list. Highlights:
 - **Admin UI** for confirming `needs_verification` rules is deferred to Phase 6.
 - Compare endpoint, saved colleges, saved predictions and tracker APIs are deferred
   (persistence must land before Phase 7).
-- Domain-suffix matching for the source registry needs an owner-approved policy.
 - Importer uploads are recorded as `source_documents` rows but the raw file is not yet
   written to storage.
 - The web app has only the generated TypeScript API client; the student UI beyond the
