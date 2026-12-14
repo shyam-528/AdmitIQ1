@@ -29,7 +29,10 @@ SkipCode = Literal[
     "status_not_reviewable",
     "already_approved",
     "already_verified",
+    "source_tier_unpublishable",
+    "source_inactive",
     "competing_value",
+    "review_conflict",
     "database_rejected",
 ]
 

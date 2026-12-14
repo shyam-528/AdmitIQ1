@@ -127,7 +127,8 @@ See `docs/adr/0004-phase-3-banding-and-comparators.md`.
 
 # Phase 6 groundwork settled choices (import review)
 
-See `docs/adr/0007-source-registry-domain-suffix.md`.
+See `docs/adr/0007-source-registry-domain-suffix.md` and
+`docs/adr/0008-official-college-course-imports.md`.
 
 - Source registry matching: a URL host matches a `data_sources.domain` when it is
   the domain itself or ends with `.` plus the domain (dot boundary), after
@@ -141,6 +142,24 @@ See `docs/adr/0007-source-registry-domain-suffix.md`.
   key with a competing non-rejected value cannot be approved; an admin must
   reject the competing value first.
 - Batch approval is a dry run unless `dry_run=false`. It never approves rejected,
-  superseded, already approved, auto-verified or competing-value records, and
-  writes one batch-level audit entry.
+  superseded, already approved, auto-verified, tier 3, inactive-source or
+  competing-value records, and writes one batch-level audit entry.
+- Official colleges, branches and courses are loaded through
+  `/api/v1/admin/imports/colleges-courses` from `college_code`, `college_name`,
+  `course_code`, `course_name`, `branch_code`, `branch_name`, `source_url` and
+  `source_type`. Codes are used verbatim and never generated from names. The
+  loader is create-only: an existing row with a different name, branch or active
+  state is reported, never overwritten. Only active tier 1/2 sources populate the
+  catalog; `dry_run=true` writes nothing. Catalog rows are descriptive reference
+  data and the admin import is their verification; `last_verified_at` records
+  when the official file was checked (ADR 0008).
+- Admission-record approval also requires an active tier 1 or tier 2 source. A
+  record from a tier 3 or inactive source can be imported as a lead but is never
+  approved; the prediction query excludes those sources as well, while the review
+  list still shows them so a reviewer can reject them.
+- Open question: admission-system-to-metric compatibility. The importer checks
+  only that `metric_type` is a known enum value, not that it belongs to the row's
+  admission system. No official mapping has been supplied, so it is not
+  hard-coded; reviewers must reject mismatched rows until the owner provides one
+  (see `docs/BACKLOG.md`).
 

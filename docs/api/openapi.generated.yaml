@@ -6623,6 +6623,182 @@ paths:
                 type: integer
       security:
       - BearerAuth: []
+  /api/v1/admin/imports/colleges-courses:
+    post:
+      tags:
+      - 'admin: imports'
+      summary: Import official colleges, branches and courses from a CSV or XLSX file
+      description: 'Create official colleges, branches and courses from an uploaded
+        table.
+
+
+        Required columns: ``college_code``, ``college_name``, ``course_code``,
+
+        ``course_name``, ``branch_code``, ``branch_name``, ``source_url`` and
+
+        ``source_type``. Codes are used verbatim; names never create or match a code.
+
+        An existing college, branch or course with different data is reported as a
+
+        row error rather than overwritten. Only active tier 1 or tier 2 sources in
+
+        ``data_sources`` are accepted. A dry run writes nothing at all.'
+      operationId: import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogImportReport'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '403':
+          description: The account does not have the required role.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '413':
+          description: Request failed.
+          content:
+            application/problem+json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    title: Type
+                    default: about:blank
+                  title:
+                    type: string
+                    minLength: 1
+                    title: Title
+                  status:
+                    type: integer
+                    maximum: 599.0
+                    minimum: 400.0
+                    title: Status
+                  detail:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Detail
+                  instance:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                    title: Instance
+                additionalProperties: true
+                type: object
+                required:
+                - title
+                - status
+                title: ProblemDetails
+                description: Machine-readable error body shared by every API error
+                  response.
+        '422':
+          description: The request contains invalid or missing fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Rate limit exceeded.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+          headers:
+            RateLimit-Limit:
+              description: Maximum requests allowed in the current window.
+              schema:
+                type: integer
+            RateLimit-Remaining:
+              description: Requests remaining in the current window.
+              schema:
+                type: integer
+            RateLimit-Reset:
+              description: Seconds until the current window resets.
+              schema:
+                type: integer
+            Retry-After:
+              description: Seconds to wait before retrying (sent with a 429).
+              schema:
+                type: integer
+      security:
+      - BearerAuth: []
   /api/v1/admin/admission-records:
     get:
       tags:
@@ -6884,9 +7060,10 @@ paths:
 
         Records are reviewed in deterministic order. Rejected, superseded, already
 
-        approved and auto-verified records are skipped, as is any record whose
+        approved, auto-verified and tier 3 or inactive-source records are skipped,
+        as
 
-        natural key has a competing non-rejected value.'
+        is any record whose natural key has a competing non-rejected value.'
       operationId: admin_bulk_approve_admission_records_api_v1_admin_admission_records_bulk_approve_post
       requestBody:
         content:
@@ -7220,7 +7397,9 @@ paths:
 
         the record. Approval is refused while a different value for the same
 
-        natural key is pending, auto-verified or approved.'
+        natural key is pending, auto-verified or approved, and for any record whose
+
+        source is tier 3 or inactive (only active tier 1/2 sources may publish).'
       operationId: admin_decide_admission_record_api_v1_admin_admission_records__record_id__decision_post
       security:
       - BearerAuth: []
@@ -7545,7 +7724,10 @@ components:
           - status_not_reviewable
           - already_approved
           - already_verified
+          - source_tier_unpublishable
+          - source_inactive
           - competing_value
+          - review_conflict
           - database_rejected
           title: Code
         message:
@@ -8180,6 +8362,24 @@ components:
       required:
       - file
       title: Body_import_admission_records_api_v1_admin_imports_admission_records_post
+    Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post:
+      properties:
+        file:
+          type: string
+          format: binary
+          contentMediaType: application/octet-stream
+          title: File
+          description: CSV or XLSX file. Maximum 5 MB and 5000 data rows.
+        dry_run:
+          type: boolean
+          title: Dry Run
+          description: Validate and report only; write nothing. Sent as a multipart
+            form field (not a query parameter).
+          default: false
+      type: object
+      required:
+      - file
+      title: Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post
     CampusCreate:
       properties:
         college_id:
@@ -8466,6 +8666,74 @@ components:
       type: object
       title: CampusUpdate
       description: Partial update; a campus cannot be moved to another college.
+    CatalogImportReport:
+      properties:
+        batch_id:
+          type: string
+          format: uuid
+          title: Batch Id
+          description: Identifier recorded in this attempt's audit log.
+        dry_run:
+          type: boolean
+          title: Dry Run
+          description: True when nothing was written.
+        rows_total:
+          type: integer
+          title: Rows Total
+          description: Data rows read from the file (blank rows excluded).
+        created:
+          type: integer
+          title: Created
+          description: Rows that created at least one catalog row.
+        duplicates:
+          type: integer
+          title: Duplicates
+          description: Rows whose college, branch and course already existed.
+        rejected:
+          type: integer
+          title: Rejected
+          description: Rows that failed validation and were not written.
+        colleges_created:
+          type: integer
+          title: Colleges Created
+          description: New colleges created by this run.
+        branches_created:
+          type: integer
+          title: Branches Created
+          description: New branch-taxonomy rows created by this run.
+        courses_created:
+          type: integer
+          title: Courses Created
+          description: New courses created by this run.
+        errors:
+          items:
+            $ref: '#/components/schemas/RowError'
+          type: array
+          title: Errors
+          description: One entry per rejected row.
+      type: object
+      required:
+      - batch_id
+      - dry_run
+      - rows_total
+      - created
+      - duplicates
+      - rejected
+      - colleges_created
+      - branches_created
+      - courses_created
+      - errors
+      title: CatalogImportReport
+      description: 'Outcome of one official college/course import attempt.
+
+
+        One data row describes one course offering and may create its college,
+
+        branch and course. Each row is counted once: as created (it added at least
+
+        one catalog row), duplicate (every row it names already existed unchanged)
+
+        or rejected, so ``created + duplicates + rejected == rows_total``.'
     CollegeCreate:
       properties:
         code:

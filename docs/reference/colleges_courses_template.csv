@@ -1,0 +1,3 @@
+college_code,college_name,course_code,course_name,branch_code,branch_name,source_url,source_type,note
+TEST-TNEA-COL-0001,Test Institute of Technology,TEST-TNEA-CRS-0001,Test B.E. Computer Science,TEST-TNEA-BR-0001,Test Computer Science and Engineering,https://tneaonline.example.test/official/synthetic-colleges.csv,official_authority,Synthetic example only - not real college or course data; replace every value
+TEST-TNEA-COL-0002,Test College of Engineering,TEST-TNEA-CRS-0002,Test B.E. Electronics and Communication,TEST-TNEA-BR-0002,Test Electronics and Communication Engineering,https://tneaonline.example.test/official/synthetic-colleges.csv,official_authority,Synthetic example only - not real college or course data; replace every value

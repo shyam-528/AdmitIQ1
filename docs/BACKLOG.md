@@ -23,10 +23,10 @@ regenerated, and permission-failure tests.
 - **Compare endpoint** - comparing up to four colleges (fees, courses, location,
   facilities, placements, requirements) is in the product brief but not in the Phase 2
   file. Deferred until the frontend comparison screen exists.
-- Admission-record importer uploads are not archived yet: the import records a
-  `source_documents` row (URL, SHA-256, MIME type, size) but does not write the uploaded
-  CSV/XLSX to storage, so the raw file cannot be re-read later. Archive uploads once the
-  raw-document storage step lands.
+- Admission-record and college/course importer uploads are not archived yet: each import
+  records a `source_documents` row (URL, SHA-256, MIME type, size) but does not write the
+  uploaded CSV/XLSX to storage, so the raw file cannot be re-read later. Archive uploads
+  once the raw-document storage step lands.
 - `docs/REQUIREMENTS.md` holds only the owner's short decisions list; `AGENTS.md` +
   phase files remain authoritative for scope (see `docs/adr/0001-requirements-source.md`).
 - `make` is unavailable on the Windows dev machine; PowerShell equivalents are in the
@@ -48,6 +48,22 @@ regenerated, and permission-failure tests.
   process-wide cached `get_settings()`, not from the `Settings` an app instance was
   created with. Tests override `get_db`, so this only matters for multi-app processes;
   revisit when a second app instance or a worker with different settings lands.
+- **Official admission-system-to-metric mapping** - the importer validates that
+  `metric_type` is a known enum value but not that it belongs to the row's
+  admission system, so a TNEA row could carry `JOSAA_CLOSING_RANK`. No official
+  mapping has been supplied, so none is hard-coded. Until the owner provides one,
+  reviewers must reject mismatched rows and the prediction engine reads only the
+  metric it was built for. Add the mapping to versioned rule data when sourced.
+- **Catalog courses are system-agnostic** - the college/course importer creates
+  `Course` rows without `admission_system_id`, and the prediction's
+  "courses without records" list treats NULL as matching every system. Harmless
+  while TNEA is the only system; assign a system (or define the matching rule)
+  before a second system's catalog exists.
+- **Catalog source document outside the row savepoint** - the college/course
+  importer creates the shared `source_documents` row before the per-row
+  savepoint (the admission importer does the same), so a row that later fails at
+  the database level can leave an unused document. Clean up when the raw-document
+  storage step lands.
 - **Cross-field admission-record checks** - the importer deliberately does not compare
   `opening_value` with `closing_value`: whether opening should be better or worse
   depends on the metric type (ranks are lower-is-better, marks higher-is-better), so

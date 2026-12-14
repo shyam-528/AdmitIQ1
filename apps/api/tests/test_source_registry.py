@@ -21,11 +21,43 @@ from app.research.imports.source_registry import (
     domain_matches,
     longest_matching_domain,
     normalize_host,
+    source_url_host,
 )
 from tests.factories import DataFactory
 
 IMPORT_API = "/api/v1/admin/imports/admission-records"
 REGISTERED_DOMAIN = "registry.example.test"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://registry.example.test/doc.pdf", "registry.example.test"),
+        ("https://Static.Registry.Example.Test./doc.pdf", "static.registry.example.test"),
+        ("http://registry.example.test:8080/doc.pdf", "registry.example.test"),
+        ("https://registry.example.test", "registry.example.test"),
+        # "@" in the path is not userinfo: both urllib and a browser see evil.test.
+        ("https://evil.test/@registry.example.test/doc.pdf", "evil.test"),
+    ],
+)
+def test_source_url_host_accepts_plain_http_urls(url: str, expected: str) -> None:
+    assert source_url_host(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # A browser ends the authority at "@" and normalizes "\" to "/", so it
+        # would open evil.test while urllib reports registry.example.test.
+        "https://evil.test\\@registry.example.test/doc.pdf",
+        "https://user:pass@registry.example.test/doc.pdf",
+        "ftp://registry.example.test/doc.pdf",
+        "registry.example.test/doc.pdf",
+        "",
+    ],
+)
+def test_source_url_host_rejects_ambiguous_or_invalid_urls(url: str) -> None:
+    assert source_url_host(url) is None
 
 
 @pytest.mark.parametrize(
@@ -182,6 +214,30 @@ def test_importer_rejects_lookalike_domains(
     body = _post(client, [_row(import_context, url)], admin_headers)
 
     assert [error["code"] for error in body["errors"]] == ["source_domain_unregistered"], body
+    assert body["rejected"] == 1
+    assert db_session.execute(select(AdmissionRecord)).first() is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        f"https://evil.test\\@{REGISTERED_DOMAIN}/a.csv",
+        f"https://user:pass@{REGISTERED_DOMAIN}/a.csv",
+    ],
+)
+def test_importer_rejects_urls_a_browser_would_open_elsewhere(
+    client: TestClient,
+    db_session: Session,
+    factory: DataFactory,
+    admin_headers: dict[str, str],
+    import_context: ImportContext,
+    url: str,
+) -> None:
+    factory.data_source(domain=REGISTERED_DOMAIN)
+
+    body = _post(client, [_row(import_context, url)], admin_headers)
+
+    assert [error["code"] for error in body["errors"]] == ["source_url_invalid"], body
     assert body["rejected"] == 1
     assert db_session.execute(select(AdmissionRecord)).first() is None
 

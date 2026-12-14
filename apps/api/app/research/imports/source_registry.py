@@ -22,6 +22,7 @@ This module is pure: no database, network or clock access.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from urllib.parse import urlparse
 
 
 def normalize_host(host: str) -> str:
@@ -30,6 +31,24 @@ def normalize_host(host: str) -> str:
     if normalized.endswith("."):
         return normalized[:-1]
     return normalized
+
+
+def source_url_host(url: str) -> str | None:
+    """Return the normalized host of an absolute http(s) source URL, or ``None``.
+
+    Userinfo and backslashes are rejected. A browser normalizes ``\\`` to ``/``
+    and ends the authority at ``@``, so ``https://evil.test\\@official.test``
+    would be attributed to ``official.test`` by :mod:`urllib` but opened on
+    ``evil.test`` by a browser. Importers must never store such a citation link.
+    """
+    if "\\" in url:
+        return None
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    if parsed.username is not None or parsed.password is not None:
+        return None
+    return normalize_host(parsed.hostname)
 
 
 def domain_matches(host: str, domain: str) -> bool:

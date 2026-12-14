@@ -65,7 +65,11 @@ from app.research.imports.hashing import (
     natural_key_hash,
 )
 from app.research.imports.reader import read_table
-from app.research.imports.source_registry import longest_matching_domain, normalize_host
+from app.research.imports.source_registry import (
+    longest_matching_domain,
+    normalize_host,
+    source_url_host,
+)
 from app.schemas.imports import ImportReport, RowError
 from app.services.audit import json_safe, record_admin_action
 
@@ -334,9 +338,12 @@ def _validate_row(row: Mapping[str, Any], *, lookups: _Lookups, max_year: int) -
     parsed_url = urlparse(source_url)
     if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
         raise RowFailure("source_url_invalid", "source_url must be an absolute http(s) URL.")
-    if not parsed_url.hostname:
-        raise RowFailure("source_url_invalid", "source_url must be an absolute http(s) URL.")
-    host = normalize_host(parsed_url.hostname)
+    host = source_url_host(source_url)
+    if host is None:
+        raise RowFailure(
+            "source_url_invalid",
+            "source_url must be an absolute http(s) URL without userinfo or backslashes.",
+        )
 
     source_type_text = _cell_text(row, "source_type")
     if not source_type_text:

@@ -28,6 +28,7 @@ from app.db.models import (
     College,
     Course,
     DataConflict,
+    SourceDocument,
     User,
     VerificationLog,
 )
@@ -58,6 +59,10 @@ COMPETING_STATUSES = (
     VerificationStatus.APPROVED,
 )
 
+#: Only tier 1 (authority) and tier 2 (institution) sources may be published;
+#: tier 3 sources only suggest leads (AGENTS.md section 8).
+PUBLISHABLE_TIERS = (1, 2)
+
 
 def _record_statement() -> Select[AdmissionRecord]:
     """Select admission records with every label the review schemas need."""
@@ -66,7 +71,7 @@ def _record_statement() -> Select[AdmissionRecord]:
         joinedload(AdmissionRecord.examination),
         joinedload(AdmissionRecord.college),
         joinedload(AdmissionRecord.course),
-        joinedload(AdmissionRecord.source_document),
+        joinedload(AdmissionRecord.source_document).joinedload(SourceDocument.data_source),
     )
 
 
@@ -211,6 +216,31 @@ def _competing_message(record_id: uuid.UUID, competitor_ids: list[uuid.UUID]) ->
     )
 
 
+def _tier_block_message(record: AdmissionRecord) -> str:
+    source = record.source_document.data_source
+    return (
+        f"Admission record {record.id} comes from '{source.domain}', a tier "
+        f"{source.reliability_tier} source. Only tier 1 and 2 sources can be approved; "
+        "tier 3 sources only suggest leads."
+    )
+
+
+def _source_block_message(record: AdmissionRecord) -> tuple[SkipCode, str] | None:
+    """Why this record's source may not publish, or ``None`` when it may."""
+    source = record.source_document.data_source
+    if source.reliability_tier not in PUBLISHABLE_TIERS:
+        return "source_tier_unpublishable", _tier_block_message(record)
+    if not source.is_active:
+        return (
+            "source_inactive",
+            (
+                f"Admission record {record.id} comes from '{source.domain}', which is "
+                "inactive. Reactivate the source before approving its records."
+            ),
+        )
+    return None
+
+
 def _conflict(detail: str) -> ProblemError:
     return ProblemError("conflict", "Conflict", 409, detail=detail)
 
@@ -261,6 +291,9 @@ def _apply_decision(
             f"Admission record {record.id} is already {new_status.value}; nothing was changed."
         )
     if action == "approve":
+        source_block = _source_block_message(record)
+        if source_block is not None:
+            raise _conflict(source_block[1])
         competing = _competing_record_ids(db, record)
         if competing:
             raise _conflict(_competing_message(record.id, competing))
@@ -357,7 +390,7 @@ def bulk_approve_admission_records(
     """
     records = (
         db.execute(
-            select(AdmissionRecord)
+            _record_statement()
             .where(AdmissionRecord.id.in_(_batch_record_ids(batch_id)))
             .order_by(AdmissionRecord.examination_year.desc(), AdmissionRecord.id)
         )
@@ -370,6 +403,7 @@ def bulk_approve_admission_records(
     reason_text = _normalise_reason("approve", reason)
     skipped: list[AdmissionRecordBulkSkip] = []
     approvable = approved = already_approved = 0
+    approved_record_ids: list[uuid.UUID] = []
     # Dry runs never write, so remember which values this run would have approved
     # to keep the simulation identical to a real run.
     simulated: dict[str, set[str]] = {}
@@ -394,6 +428,10 @@ def bulk_approve_admission_records(
                     "Record is auto-verified and does not need approval.",
                 )
             )
+            continue
+        source_block = _source_block_message(record)
+        if source_block is not None:
+            skipped.append(_skip(record_id, *source_block))
             continue
         competing = _competing_record_ids(db, record)
         simulated_competitors = {
@@ -429,6 +467,15 @@ def bulk_approve_admission_records(
                     reason=reason_text,
                     audit=False,
                 )
+        except ProblemError as exc:
+            skipped.append(
+                _skip(
+                    record_id,
+                    "review_conflict",
+                    exc.detail or "The review state changed while the batch was running.",
+                )
+            )
+            continue
         except (DataError, IntegrityError) as exc:
             skipped.append(
                 _skip(
@@ -442,6 +489,7 @@ def bulk_approve_admission_records(
             )
             continue
         approved += 1
+        approved_record_ids.append(record_id)
         simulated.setdefault(record.natural_key_hash, set()).add(record.content_hash)
 
     if not dry_run:
@@ -461,6 +509,7 @@ def bulk_approve_admission_records(
                 "rows_total": len(records),
                 "approvable": approvable,
                 "approved": approved,
+                "approved_record_ids": [str(record_id) for record_id in approved_record_ids],
                 "already_approved": already_approved,
                 "skipped": [
                     {"record_id": str(item.record_id), "code": item.code} for item in skipped

@@ -643,6 +643,125 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/admin/imports/colleges-courses": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import official colleges, branches and courses from a CSV or XLSX file
+     * @description Create official colleges, branches and courses from an uploaded table.
+     *
+     *     Required columns: ``college_code``, ``college_name``, ``course_code``,
+     *     ``course_name``, ``branch_code``, ``branch_name``, ``source_url`` and
+     *     ``source_type``. Codes are used verbatim; names never create or match a code.
+     *     An existing college, branch or course with different data is reported as a
+     *     row error rather than overwritten. Only active tier 1 or tier 2 sources in
+     *     ``data_sources`` are accepted. A dry run writes nothing at all.
+     */
+    post: operations["import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/admission-records": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List admission records in every verification status
+     * @description Newest examination year first, then record id; ``X-Total-Count`` is set.
+     *
+     *     ``batch_id`` is the import batch id recorded in the import verification
+     *     logs; it is matched through those logs, never stored on the record itself.
+     */
+    get: operations["admin_list_admission_records_api_v1_admin_admission_records_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/admission-records/bulk-approve": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve every eligible record in one import batch
+     * @description Dry run by default; only ``dry_run=false`` writes statuses and logs.
+     *
+     *     Records are reviewed in deterministic order. Rejected, superseded, already
+     *     approved, auto-verified and tier 3 or inactive-source records are skipped, as
+     *     is any record whose natural key has a competing non-rejected value.
+     */
+    post: operations["admin_bulk_approve_admission_records_api_v1_admin_admission_records_bulk_approve_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/admission-records/{record_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get an admission record with its source and review history
+     * @description Return the raw row, source document, verification logs and conflicts.
+     */
+    get: operations["admin_read_admission_record_api_v1_admin_admission_records__record_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/admin/admission-records/{record_id}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Approve or reject an admission record
+     * @description Record the decision, its verification log and its admin audit entry.
+     *
+     *     Rejecting requires a reason and resolves every open conflict that involves
+     *     the record. Approval is refused while a different value for the same
+     *     natural key is pending, auto-verified or approved, and for any record whose
+     *     source is tier 3 or inactive (only active tier 1/2 sources may publish).
+     */
+    post: operations["admin_decide_admission_record_api_v1_admin_admission_records__record_id__decision_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/health": {
     parameters: {
       query?: never;
@@ -668,6 +787,459 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
+     * AdmissionRecordBulkApproveRequest
+     * @description Approve every eligible record in one import batch.
+     *
+     *     ``dry_run`` defaults to true: a caller must opt in to writing anything.
+     */
+    AdmissionRecordBulkApproveRequest: {
+      /**
+       * Batch Id
+       * Format: uuid
+       * @description batch_id returned by the import endpoint.
+       */
+      batch_id: string;
+      /**
+       * Dry Run
+       * @description Report the outcome without writing anything. Must be false to approve.
+       * @default true
+       */
+      dry_run: boolean;
+      /** Reason */
+      reason?: string | null;
+    };
+    /**
+     * AdmissionRecordBulkApproveResult
+     * @description Outcome of a bulk approval run over one import batch.
+     */
+    AdmissionRecordBulkApproveResult: {
+      /**
+       * Batch Id
+       * Format: uuid
+       */
+      batch_id: string;
+      /** Dry Run */
+      dry_run: boolean;
+      /**
+       * Rows Total
+       * @description Records selected through the batch's import logs.
+       */
+      rows_total: number;
+      /**
+       * Approvable
+       * @description Records that passed every approval rule.
+       */
+      approvable: number;
+      /**
+       * Approved
+       * @description Records actually approved (0 on a dry run).
+       */
+      approved: number;
+      /**
+       * Already Approved
+       * @description Selected records that were already approved.
+       */
+      already_approved: number;
+      /**
+       * Skipped
+       * @description Every non-approved record with its stable skip code.
+       */
+      skipped: components["schemas"]["AdmissionRecordBulkSkip"][];
+    };
+    /**
+     * AdmissionRecordBulkSkip
+     * @description One record that a bulk approval did not (or would not) approve.
+     */
+    AdmissionRecordBulkSkip: {
+      /**
+       * Record Id
+       * Format: uuid
+       */
+      record_id: string;
+      /**
+       * Code
+       * @enum {string}
+       */
+      code:
+        | "status_not_reviewable"
+        | "already_approved"
+        | "already_verified"
+        | "source_tier_unpublishable"
+        | "source_inactive"
+        | "competing_value"
+        | "review_conflict"
+        | "database_rejected";
+      /** Message */
+      message: string;
+    };
+    /**
+     * AdmissionRecordConflictRead
+     * @description A data conflict that involves the record.
+     */
+    AdmissionRecordConflictRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Natural Key Hash */
+      natural_key_hash: string;
+      /**
+       * Admission Record Id
+       * Format: uuid
+       */
+      admission_record_id: string;
+      /**
+       * Conflicting Record Id
+       * Format: uuid
+       */
+      conflicting_record_id: string;
+      status: components["schemas"]["ConflictStatus"];
+      /** Field Summary */
+      field_summary: {
+        [key: string]: unknown;
+      };
+      /** Resolution Note */
+      resolution_note: string | null;
+      /** Resolved By Id */
+      resolved_by_id: string | null;
+      /** Resolved At */
+      resolved_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * AdmissionRecordDecisionRequest
+     * @description Approve or reject one admission record.
+     */
+    AdmissionRecordDecisionRequest: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: "approve" | "reject";
+      /** Reason */
+      reason?: string | null;
+    };
+    /**
+     * AdmissionRecordDetailRead
+     * @description Full record for the review screen: raw row, document, logs and conflicts.
+     */
+    AdmissionRecordDetailRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Admission System Id
+       * Format: uuid
+       */
+      admission_system_id: string;
+      /**
+       * Admission System Code
+       * @description Natural-key admission system code.
+       */
+      admission_system_code: string;
+      /**
+       * Examination Id
+       * Format: uuid
+       */
+      examination_id: string;
+      /**
+       * Examination Code
+       * @description Natural-key examination code.
+       */
+      examination_code: string;
+      /** Examination Year */
+      examination_year: number;
+      /**
+       * College Id
+       * Format: uuid
+       */
+      college_id: string;
+      /**
+       * College Code
+       * @description Natural-key college code.
+       */
+      college_code: string;
+      /**
+       * Course Id
+       * Format: uuid
+       */
+      course_id: string;
+      /**
+       * Course Code
+       * @description Natural-key course code.
+       */
+      course_code: string;
+      /** Round Code */
+      round_code: string;
+      /** Round Raw Label */
+      round_raw_label: string | null;
+      /** Quota Code */
+      quota_code: string;
+      /** Quota Raw Label */
+      quota_raw_label: string;
+      /** Category Code */
+      category_code: string;
+      /** Category Raw Label */
+      category_raw_label: string;
+      metric_type: components["schemas"]["MetricType"];
+      /** Opening Value */
+      opening_value: string | null;
+      /** Closing Value */
+      closing_value: string | null;
+      /** Seat Count */
+      seat_count: number | null;
+      extraction_method: components["schemas"]["ExtractionMethod"];
+      /** Confidence */
+      confidence: string | null;
+      verification_status: components["schemas"]["VerificationStatus"];
+      /** Verified By Id */
+      verified_by_id: string | null;
+      /** Verified At */
+      verified_at: string | null;
+      /**
+       * Source Document Id
+       * Format: uuid
+       */
+      source_document_id: string;
+      /**
+       * Source Url
+       * @description URL of the source document this record came from.
+       */
+      source_url: string;
+      /**
+       * Source Title
+       * @description Title of the source document, when recorded.
+       */
+      source_title: string | null;
+      /** Source Page */
+      source_page: string | null;
+      /** Source Table Reference */
+      source_table_reference: string | null;
+      /** Natural Key Hash */
+      natural_key_hash: string;
+      /** Content Hash */
+      content_hash: string;
+      /** Supersedes Id */
+      supersedes_id: string | null;
+      /** Is Synthetic */
+      is_synthetic: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Raw Row */
+      raw_row: {
+        [key: string]: unknown;
+      };
+      source_document: components["schemas"]["AdmissionRecordSourceDocumentRead"];
+      /**
+       * Verification Logs
+       * @description Verification decisions for this record, newest first.
+       */
+      verification_logs?: components["schemas"]["AdmissionRecordVerificationLogRead"][];
+      /**
+       * Conflicts
+       * @description Data conflicts that involve this record, newest first.
+       */
+      conflicts?: components["schemas"]["AdmissionRecordConflictRead"][];
+    };
+    /**
+     * AdmissionRecordListRead
+     * @description One admission record with its natural-key labels and provenance.
+     */
+    AdmissionRecordListRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Admission System Id
+       * Format: uuid
+       */
+      admission_system_id: string;
+      /**
+       * Admission System Code
+       * @description Natural-key admission system code.
+       */
+      admission_system_code: string;
+      /**
+       * Examination Id
+       * Format: uuid
+       */
+      examination_id: string;
+      /**
+       * Examination Code
+       * @description Natural-key examination code.
+       */
+      examination_code: string;
+      /** Examination Year */
+      examination_year: number;
+      /**
+       * College Id
+       * Format: uuid
+       */
+      college_id: string;
+      /**
+       * College Code
+       * @description Natural-key college code.
+       */
+      college_code: string;
+      /**
+       * Course Id
+       * Format: uuid
+       */
+      course_id: string;
+      /**
+       * Course Code
+       * @description Natural-key course code.
+       */
+      course_code: string;
+      /** Round Code */
+      round_code: string;
+      /** Round Raw Label */
+      round_raw_label: string | null;
+      /** Quota Code */
+      quota_code: string;
+      /** Quota Raw Label */
+      quota_raw_label: string;
+      /** Category Code */
+      category_code: string;
+      /** Category Raw Label */
+      category_raw_label: string;
+      metric_type: components["schemas"]["MetricType"];
+      /** Opening Value */
+      opening_value: string | null;
+      /** Closing Value */
+      closing_value: string | null;
+      /** Seat Count */
+      seat_count: number | null;
+      extraction_method: components["schemas"]["ExtractionMethod"];
+      /** Confidence */
+      confidence: string | null;
+      verification_status: components["schemas"]["VerificationStatus"];
+      /** Verified By Id */
+      verified_by_id: string | null;
+      /** Verified At */
+      verified_at: string | null;
+      /**
+       * Source Document Id
+       * Format: uuid
+       */
+      source_document_id: string;
+      /**
+       * Source Url
+       * @description URL of the source document this record came from.
+       */
+      source_url: string;
+      /**
+       * Source Title
+       * @description Title of the source document, when recorded.
+       */
+      source_title: string | null;
+      /** Source Page */
+      source_page: string | null;
+      /** Source Table Reference */
+      source_table_reference: string | null;
+      /** Natural Key Hash */
+      natural_key_hash: string;
+      /** Content Hash */
+      content_hash: string;
+      /** Supersedes Id */
+      supersedes_id: string | null;
+      /** Is Synthetic */
+      is_synthetic: boolean;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * AdmissionRecordSourceDocumentRead
+     * @description The private source document behind a record.
+     */
+    AdmissionRecordSourceDocumentRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Data Source Id
+       * Format: uuid
+       */
+      data_source_id: string;
+      /** Url */
+      url: string;
+      /** Title */
+      title: string | null;
+      /** Mime Type */
+      mime_type: string | null;
+      /** Content Hash */
+      content_hash: string | null;
+      status: components["schemas"]["SourceDocumentStatus"];
+      /** Fetched At */
+      fetched_at: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * AdmissionRecordVerificationLogRead
+     * @description One append-only verification decision for a record.
+     */
+    AdmissionRecordVerificationLogRead: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      action: components["schemas"]["VerificationAction"];
+      previous_status: components["schemas"]["VerificationStatus"] | null;
+      new_status: components["schemas"]["VerificationStatus"] | null;
+      /** Reason */
+      reason: string | null;
+      /** Actor Id */
+      actor_id: string | null;
+      /** Source Document Id */
+      source_document_id: string | null;
+      /** Details */
+      details: {
+        [key: string]: unknown;
+      };
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
      * Band
      * @description The recommendation band for one comparable course.
      * @enum {string}
@@ -675,6 +1247,21 @@ export interface components {
     Band: "likely" | "possible" | "ambitious" | "not_enough_data" | "hidden";
     /** Body_import_admission_records_api_v1_admin_imports_admission_records_post */
     Body_import_admission_records_api_v1_admin_imports_admission_records_post: {
+      /**
+       * File
+       * Format: binary
+       * @description CSV or XLSX file. Maximum 5 MB and 5000 data rows.
+       */
+      file: string;
+      /**
+       * Dry Run
+       * @description Validate and report only; write nothing. Sent as a multipart form field (not a query parameter).
+       * @default false
+       */
+      dry_run: boolean;
+    };
+    /** Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post */
+    Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post: {
       /**
        * File
        * Format: binary
@@ -800,6 +1387,68 @@ export interface components {
       last_verified_at?: string | null;
     };
     /**
+     * CatalogImportReport
+     * @description Outcome of one official college/course import attempt.
+     *
+     *     One data row describes one course offering and may create its college,
+     *     branch and course. Each row is counted once: as created (it added at least
+     *     one catalog row), duplicate (every row it names already existed unchanged)
+     *     or rejected, so ``created + duplicates + rejected == rows_total``.
+     */
+    CatalogImportReport: {
+      /**
+       * Batch Id
+       * Format: uuid
+       * @description Identifier recorded in this attempt's audit log.
+       */
+      batch_id: string;
+      /**
+       * Dry Run
+       * @description True when nothing was written.
+       */
+      dry_run: boolean;
+      /**
+       * Rows Total
+       * @description Data rows read from the file (blank rows excluded).
+       */
+      rows_total: number;
+      /**
+       * Created
+       * @description Rows that created at least one catalog row.
+       */
+      created: number;
+      /**
+       * Duplicates
+       * @description Rows whose college, branch and course already existed.
+       */
+      duplicates: number;
+      /**
+       * Rejected
+       * @description Rows that failed validation and were not written.
+       */
+      rejected: number;
+      /**
+       * Colleges Created
+       * @description New colleges created by this run.
+       */
+      colleges_created: number;
+      /**
+       * Branches Created
+       * @description New branch-taxonomy rows created by this run.
+       */
+      branches_created: number;
+      /**
+       * Courses Created
+       * @description New courses created by this run.
+       */
+      courses_created: number;
+      /**
+       * Errors
+       * @description One entry per rejected row.
+       */
+      errors: components["schemas"]["RowError"][];
+    };
+    /**
      * CollegeCreate
      * @description Fields an admin supplies when creating a college.
      */
@@ -906,6 +1555,12 @@ export interface components {
       /** Is Active */
       is_active?: boolean | null;
     };
+    /**
+     * ConflictStatus
+     * @description Workflow state of a data conflict.
+     * @enum {string}
+     */
+    ConflictStatus: "open" | "resolved" | "ignored";
     /**
      * CounsellingRoundAdminRead
      * @description Full counselling round for the admin dashboard.
@@ -1714,6 +2369,28 @@ export interface components {
       display_name: string | null;
     };
     /**
+     * MetricType
+     * @description What an admission number measures, and therefore how it is compared.
+     *
+     *     Ranks are lower-is-better. Marks, percentiles and scores are
+     *     higher-is-better. Records are only ever compared when the metric type, the
+     *     admission system, category, quota and round all match.
+     * @enum {string}
+     */
+    MetricType:
+      | "TNEA_CUTOFF_MARK"
+      | "JEE_MAIN_PERCENTILE"
+      | "JEE_MAIN_RANK"
+      | "JEE_ADVANCED_RANK"
+      | "JOSAA_CLOSING_RANK"
+      | "SRMJEEE_RANK"
+      | "VITEEE_RANK"
+      | "NEET_SCORE"
+      | "NEET_AIR"
+      | "NEET_CATEGORY_RANK"
+      | "MCC_CLOSING_RANK"
+      | "STATE_COUNSELLING_RANK";
+    /**
      * NormalisationInfo
      * @description The stored board-normalisation rule, shown verbatim for transparency.
      */
@@ -2090,6 +2767,12 @@ export interface components {
       confirmed: boolean;
     };
     /**
+     * SourceDocumentStatus
+     * @description Processing state of a raw source document.
+     * @enum {string}
+     */
+    SourceDocumentStatus: "pending" | "fetched" | "failed" | "needs_ocr" | "skipped";
+    /**
      * UnbandedResult
      * @description A course that could not be banded, with a fixed reason code and context.
      *
@@ -2124,6 +2807,19 @@ export interface components {
      * @enum {string}
      */
     UserRole: "student" | "admin" | "reviewer";
+    /**
+     * VerificationAction
+     * @description Decision recorded in the verification log.
+     * @enum {string}
+     */
+    VerificationAction:
+      | "approve"
+      | "reject"
+      | "edit_and_approve"
+      | "auto_verify"
+      | "supersede"
+      | "flag_conflict"
+      | "import";
     /**
      * VerificationStatus
      * @description Review state of a sourced data row; students only see the verified ones.
@@ -6703,6 +7399,643 @@ export interface operations {
       };
       /** @description Request failed. */
       413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_import_colleges_and_courses_api_v1_admin_imports_colleges_courses_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CatalogImportReport"];
+        };
+      };
+      /** @description Missing or invalid bearer token. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The account does not have the required role. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Request failed. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  admin_list_admission_records_api_v1_admin_admission_records_get: {
+    parameters: {
+      query?: {
+        admission_system?: string | null;
+        examination_year?: number | null;
+        college?: string | null;
+        course?: string | null;
+        round_code?: string | null;
+        quota_code?: string | null;
+        category_code?: string | null;
+        metric_type?: components["schemas"]["MetricType"] | null;
+        verification_status?: components["schemas"]["VerificationStatus"] | null;
+        source_document_id?: string | null;
+        batch_id?: string | null;
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Total number of rows matching the filters, across all pages. */
+          "X-Total-Count"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdmissionRecordListRead"][];
+        };
+      };
+      /** @description Missing or invalid bearer token. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The account does not have the required role. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  admin_bulk_approve_admission_records_api_v1_admin_admission_records_bulk_approve_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdmissionRecordBulkApproveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdmissionRecordBulkApproveResult"];
+        };
+      };
+      /** @description Missing or invalid bearer token. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The account does not have the required role. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The requested resource does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  admin_read_admission_record_api_v1_admin_admission_records__record_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        record_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdmissionRecordDetailRead"];
+        };
+      };
+      /** @description Missing or invalid bearer token. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The account does not have the required role. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The requested resource does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request contains invalid or missing fields. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+      /** @description Rate limit exceeded. */
+      429: {
+        headers: {
+          /** @description Maximum requests allowed in the current window. */
+          "RateLimit-Limit"?: number;
+          /** @description Requests remaining in the current window. */
+          "RateLimit-Remaining"?: number;
+          /** @description Seconds until the current window resets. */
+          "RateLimit-Reset"?: number;
+          /** @description Seconds to wait before retrying (sent with a 429). */
+          "Retry-After"?: number;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["ProblemDetails"];
+        };
+      };
+    };
+  };
+  admin_decide_admission_record_api_v1_admin_admission_records__record_id__decision_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        record_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AdmissionRecordDecisionRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdmissionRecordDetailRead"];
+        };
+      };
+      /** @description Missing or invalid bearer token. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The account does not have the required role. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The requested resource does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description The request conflicts with the current state. */
+      409: {
         headers: {
           [name: string]: unknown;
         };

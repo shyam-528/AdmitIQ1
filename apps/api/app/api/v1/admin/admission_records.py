@@ -82,8 +82,8 @@ def admin_bulk_approve_admission_records(
     """Dry run by default; only ``dry_run=false`` writes statuses and logs.
 
     Records are reviewed in deterministic order. Rejected, superseded, already
-    approved and auto-verified records are skipped, as is any record whose
-    natural key has a competing non-rejected value.
+    approved, auto-verified and tier 3 or inactive-source records are skipped, as
+    is any record whose natural key has a competing non-rejected value.
     """
     return admission_records.bulk_approve_admission_records(
         db,
@@ -123,7 +123,8 @@ def admin_decide_admission_record(
 
     Rejecting requires a reason and resolves every open conflict that involves
     the record. Approval is refused while a different value for the same
-    natural key is pending, auto-verified or approved.
+    natural key is pending, auto-verified or approved, and for any record whose
+    source is tier 3 or inactive (only active tier 1/2 sources may publish).
     """
     return admission_records.decide_admission_record(
         db,

@@ -19,10 +19,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.problems import ProblemError
 from app.db.models import (
     AdminAuditLog,
     AdmissionRecord,
     DataConflict,
+    DataSource,
     User,
     VerificationLog,
 )
@@ -32,6 +34,7 @@ from app.db.models.enums import (
     VerificationStatus,
 )
 from app.schemas.admission_records import SkipCode
+from app.services import admission_records as review_service
 from tests.factories import DataFactory
 
 IMPORT_API = "/api/v1/admin/imports/admission-records"
@@ -271,6 +274,118 @@ def test_approve_writes_status_verifier_log_and_audit(
     assert audit.after_state is not None
     assert audit.after_state["verification_status"] == "approved"
     assert audit.after_state["reason"] == "Checked against the official PDF."
+
+
+def test_reviewer_can_approve_and_bulk_approve(
+    client: TestClient,
+    db_session: Session,
+    admin_headers: dict[str, str],
+    reviewer_headers: dict[str, str],
+    import_context: ImportContext,
+) -> None:
+    report = _import(
+        client,
+        admin_headers,
+        [_row(import_context, round_code="R1"), _row(import_context, round_code="R2")],
+    )
+    first = db_session.execute(
+        select(AdmissionRecord).where(AdmissionRecord.round_code == "R1")
+    ).scalar_one()
+
+    decision = client.post(
+        f"{API}/{first.id}/decision",
+        json={"action": "approve"},
+        headers=reviewer_headers,
+    )
+    assert decision.status_code == 200, decision.text
+    assert decision.json()["verification_status"] == "approved"
+
+    bulk = client.post(
+        f"{API}/bulk-approve",
+        json={"batch_id": report["batch_id"], "dry_run": False},
+        headers=reviewer_headers,
+    )
+    assert bulk.status_code == 200, bulk.text
+    body = bulk.json()
+    assert body["approved"] == 1
+    assert body["already_approved"] == 1
+
+
+def test_tier_three_source_cannot_be_approved(
+    client: TestClient,
+    db_session: Session,
+    admin_headers: dict[str, str],
+    import_context: ImportContext,
+) -> None:
+    source = db_session.execute(
+        select(DataSource).where(DataSource.domain == import_context.domain)
+    ).scalar_one()
+    source.reliability_tier = 3
+    db_session.flush()
+
+    report = _import(client, admin_headers, [_row(import_context)])
+    record = _records(db_session)[0]
+
+    decision = client.post(
+        f"{API}/{record.id}/decision",
+        json={"action": "approve"},
+        headers=admin_headers,
+    )
+    assert decision.status_code == 409, decision.text
+    assert "tier 3" in decision.json()["detail"]
+
+    dry = client.post(
+        f"{API}/bulk-approve",
+        json={"batch_id": report["batch_id"]},
+        headers=admin_headers,
+    )
+    assert dry.status_code == 200, dry.text
+    assert dry.json()["approvable"] == 0
+    assert [item["code"] for item in dry.json()["skipped"]] == ["source_tier_unpublishable"]
+
+    real = client.post(
+        f"{API}/bulk-approve",
+        json={"batch_id": report["batch_id"], "dry_run": False},
+        headers=admin_headers,
+    )
+    assert real.status_code == 200, real.text
+    assert real.json()["approved"] == 0
+    db_session.expire_all()
+    assert _status(db_session, record.id) is VerificationStatus.PENDING_REVIEW
+
+
+def test_inactive_source_cannot_be_approved(
+    client: TestClient,
+    db_session: Session,
+    admin_headers: dict[str, str],
+    import_context: ImportContext,
+) -> None:
+    report = _import(client, admin_headers, [_row(import_context)])
+    source = db_session.execute(
+        select(DataSource).where(DataSource.domain == import_context.domain)
+    ).scalar_one()
+    source.is_active = False
+    db_session.flush()
+    record = _records(db_session)[0]
+
+    decision = client.post(
+        f"{API}/{record.id}/decision",
+        json={"action": "approve"},
+        headers=admin_headers,
+    )
+    assert decision.status_code == 409, decision.text
+    assert "inactive" in decision.json()["detail"]
+
+    bulk = client.post(
+        f"{API}/bulk-approve",
+        json={"batch_id": report["batch_id"], "dry_run": False},
+        headers=admin_headers,
+    )
+    assert bulk.status_code == 200, bulk.text
+    assert bulk.json()["approved"] == 0
+    assert [item["code"] for item in bulk.json()["skipped"]] == ["source_inactive"]
+    db_session.expire_all()
+    assert _status(db_session, record.id) is VerificationStatus.PENDING_REVIEW
 
 
 def test_reject_requires_a_reason(
@@ -666,7 +781,47 @@ def test_bulk_real_run_approves_eligible_rows_and_reports_each_skip(
     assert str(batch_audit.entity_id) == report["batch_id"]
     assert batch_audit.after_state is not None
     assert batch_audit.after_state["approved"] == 1
+    assert batch_audit.after_state["approved_record_ids"] == [str(clean.id)]
     assert batch_audit.after_state["batch_id"] == report["batch_id"]
+
+
+def test_bulk_continues_when_one_approval_raises_a_review_conflict(
+    client: TestClient,
+    db_session: Session,
+    admin_headers: dict[str, str],
+    import_context: ImportContext,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    report = _import(
+        client,
+        admin_headers,
+        [_row(import_context, round_code="R1"), _row(import_context, round_code="R2")],
+    )
+    failing = db_session.execute(
+        select(AdmissionRecord).where(AdmissionRecord.round_code == "R1")
+    ).scalar_one()
+    original = review_service._apply_decision
+
+    def flaky(db: Session, record: AdmissionRecord, **kwargs: Any) -> None:
+        if record.id == failing.id:
+            raise ProblemError("conflict", "Conflict", 409, detail="Simulated review race.")
+        original(db, record, **kwargs)
+
+    monkeypatch.setattr(review_service, "_apply_decision", flaky)
+
+    response = client.post(
+        f"{API}/bulk-approve",
+        json={"batch_id": report["batch_id"], "dry_run": False},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["approved"] == 1
+    skipped = {uuid.UUID(item["record_id"]): item["code"] for item in body["skipped"]}
+    assert skipped == {failing.id: "review_conflict"}
+    db_session.expire_all()
+    assert _status(db_session, failing.id) is VerificationStatus.PENDING_REVIEW
 
 
 def test_bulk_rerun_skips_approved_and_rejected_records(
@@ -801,6 +956,9 @@ def test_skip_codes_match_the_documented_contract() -> None:
         "status_not_reviewable",
         "already_approved",
         "already_verified",
+        "source_tier_unpublishable",
+        "source_inactive",
         "competing_value",
+        "review_conflict",
         "database_rejected",
     }

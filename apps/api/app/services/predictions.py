@@ -35,7 +35,9 @@ from app.db.models import (
     College,
     CounsellingRound,
     Course,
+    DataSource,
     FeeStructure,
+    SourceDocument,
 )
 from app.db.models.enums import FeeType, MetricType, VerificationStatus
 from app.domain.tnea.calculator import (
@@ -251,12 +253,19 @@ def _load_admission_records(
     """Verified TNEA cutoff-mark records for one category, with their joins."""
     statement = (
         select(AdmissionRecord)
+        .join(SourceDocument, AdmissionRecord.source_document_id == SourceDocument.id)
+        .join(DataSource, SourceDocument.data_source_id == DataSource.id)
         .where(
             AdmissionRecord.admission_system_id == system.id,
             AdmissionRecord.metric_type == METRIC_TYPE,
             AdmissionRecord.category_code == category_code,
             AdmissionRecord.verification_status.in_(VERIFIED_STATUSES),
             AdmissionRecord.closing_value.is_not(None),
+            # Tier 3 sources only suggest leads; an approved row from one must
+            # still never reach a student (AGENTS.md section 8). An inactive
+            # source is no longer trusted either.
+            DataSource.reliability_tier.in_((1, 2)),
+            DataSource.is_active.is_(True),
         )
         .options(
             joinedload(AdmissionRecord.college),

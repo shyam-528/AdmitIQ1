@@ -34,6 +34,12 @@ the registry.
   unregistered host, an inactive source, or a `source_type` that disagrees with
   the registry are still rejected. An inactive specific match is not rescued by
   an active parent registration.
+- The source URL must be unambiguous: its host is taken only from an absolute
+  http(s) URL without userinfo (`user:pass@`) and without backslashes. Browsers
+  normalize `\` to `/` and end the authority at `@`, so
+  `https://evil.test\@tneaonline.org` would be attributed to `tneaonline.org`
+  by `urllib` but opened on `evil.test` by a browser. Such URLs are rejected
+  with `source_url_invalid`; the helper is `source_url_host`.
 - The source document keeps the **exact** URL from the upload. Only the registry
   lookup changes; the response and stored provenance are not rewritten.
 - The pure matching helpers live in
@@ -45,6 +51,9 @@ the registry.
 
 - Matching is on the dot boundary, never on a plain substring or arbitrary
   suffix. `nottneaonline.org` does not end with `.tneaonline.org`, so it fails.
+- The host is parsed only from URLs whose meaning is the same in a browser and in
+  `urllib` (no userinfo, no backslashes), so a stored citation link cannot point
+  at a different host than the one attributed to the source.
 - A registered domain never matches a longer, unrelated host that merely starts
   with the same characters (`evil-tneaonline.org`) or continues after it
   (`tneaonline.org.evil.test`).

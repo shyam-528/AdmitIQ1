@@ -586,6 +586,56 @@ def test_only_verified_records_are_used(
     assert reference_closings.isdisjoint({Decimal(200), Decimal(210), Decimal(220)})
 
 
+def test_tier_three_source_records_are_never_used(
+    client: TestClient,
+    db_session: Session,
+    world: TneaWorld,
+    factory: DataFactory,
+) -> None:
+    _record(db_session, world, year=2025, closing="160")
+    tier_three = factory.data_source(domain="tier-three-predictions.example.test")
+    tier_three.reliability_tier = 3
+    db_session.flush()
+    tier_three_document = factory.source_document(data_source=tier_three)
+    _record(
+        db_session,
+        world,
+        year=2024,
+        closing="200",
+        source_document=tier_three_document,
+    )
+
+    item = _only_result(_post(client).json())
+
+    assert [Decimal(row["closing_value"]) for row in item["records_used"]] == [Decimal(160)]
+    assert all(Decimal(row["closing_value"]) != Decimal(200) for row in item["reference_records"])
+
+
+def test_inactive_source_records_are_never_used(
+    client: TestClient,
+    db_session: Session,
+    world: TneaWorld,
+    factory: DataFactory,
+) -> None:
+    _record(db_session, world, year=2025, closing="160")
+    inactive = factory.data_source(domain="inactive-predictions.example.test")
+    inactive.is_active = False
+    db_session.flush()
+    inactive_document = factory.source_document(data_source=inactive)
+    _record(
+        db_session,
+        world,
+        year=2024,
+        closing="200",
+        source_document=inactive_document,
+    )
+
+    item = _only_result(_post(client).json())
+
+    shown = item["records_used"] + item["reference_records"]
+    assert all(Decimal(row["closing_value"]) != Decimal(200) for row in shown)
+
+
 def test_final_round_is_primary_and_earlier_rounds_are_reference(
     client: TestClient, db_session: Session, world: TneaWorld
 ) -> None:

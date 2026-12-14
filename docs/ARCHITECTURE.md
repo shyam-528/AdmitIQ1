@@ -83,6 +83,8 @@ docs/
 2. The API authenticates (guest requests allowed), validates input with Pydantic,
    applies rate limits backed by Redis, and queries PostgreSQL.
 3. Student-facing endpoints only ever read `auto_verified` or `approved` records.
+   Descriptive catalog rows (colleges, branches, courses) carry no verification
+   status; they are loaded only by an admin from tier 1/2 sources (ADR 0008).
 4. Predictions run deterministic domain and engine code - never an LLM - and return a
    structured result object that the UI renders with fixed templates.
 5. If coverage is missing or stale, the API flags the gap and enqueues a bounded
@@ -166,7 +168,8 @@ request returns a 429 problem with `Retry-After`.
 ### Public data visibility
 
 Public routers only return `auto_verified`/`approved` sourced rows and never call a
-crawler. A settings-aware helper (`app/services/visibility.py`) additionally hides
+crawler; the descriptive catalog is the documented exception (ADR 0008). A
+settings-aware helper (`app/services/visibility.py`) additionally hides
 `is_synthetic` fixtures on every public read when `ENV=production`; development and
 test keep them, and admin routers never apply the filter. College detail hides
 inactive courses by default (`include_inactive=true` opts in), while the admin view
@@ -196,13 +199,36 @@ the natural-key codes, year, metric type, status, source document and import
 conflicts. `POST /{id}/decision` approves or rejects one record. Rejection requires a
 reason and resolves the open conflicts that involve the record. Approval is refused
 while another non-rejected record holds a different value for the same natural key,
-because the importer never chooses between conflicting sources.
+because the importer never chooses between conflicting sources. It is also refused
+when the source is tier 3 or inactive: only active tier 1 and tier 2 sources may
+publish, so such a record can be imported as a lead but never approved. The
+prediction query joins `data_sources` and excludes tier 3 and inactive sources as
+well, so such a row cannot reach a student even if its status changed outside the
+API.
 
 `POST /bulk-approve` reviews one import batch and is a dry run unless `dry_run=false`.
-It skips rejected, superseded, already approved, auto-verified and competing-value
-records, applies each approval in its own savepoint, writes one verification log per
-approval and one batch-level admin audit entry. Every decision also records who
-verified the row and when in `admin_audit_logs`.
+It skips rejected, superseded, already approved, auto-verified, tier 3 and
+competing-value records, applies each approval in its own savepoint, writes one
+verification log per approval and one batch-level admin audit entry that lists the
+approved record ids. Every decision also records who verified the row and when in
+`admin_audit_logs`.
+
+### College and course importer
+
+`POST /api/v1/admin/imports/colleges-courses` loads the official catalog before any
+admission record can point at it. One CSV/XLSX row (5 MB, 5000 rows) describes one
+course offering and must carry `college_code`, `college_name`, `course_code`,
+`course_name`, `branch_code`, `branch_name`, `source_url` and `source_type`. Codes
+are used verbatim; they are never derived from names and names never match a row.
+The source follows the same registry rules as the admission importer, and only an
+active tier 1 or tier 2 source may populate the catalog.
+
+The loader is create-only. It creates a missing college, branch or course, reuses
+an identical existing row, and reports a row whose existing row has another name,
+another branch or an inactive state instead of overwriting it. Every created college
+and course stores the import's `source_documents` row and `last_verified_at`. A dry
+run validates and reports without writing anything; re-running the same file reports
+duplicates. See ADR 0008.
 
 ### Generated OpenAPI contract
 
